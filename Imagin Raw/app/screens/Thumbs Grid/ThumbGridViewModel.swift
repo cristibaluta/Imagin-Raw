@@ -448,11 +448,13 @@ class ThumbGridViewModel: ObservableObject {
         filterAndSortPhotos()
 
         // 5. Find the next closest index after the photos were deleted
-        if let index, index < filteredAndSortedPhotos.count {
-//            let nextIndex = min(index, filteredAndSortedPhotos.count - 1)
-//            let nextPhoto = filteredAndSortedPhotos[nextIndex]
-//            selectedPhotos = [nextPhoto]
-//            lastSelectedIndexPath = nextIndex
+        if let index, !filteredAndSortedPhotos.isEmpty {
+            // Select the photo that took the place of the deleted one,
+            // or the previous one if the last photo was deleted.
+            let nextIndex = min(index, filteredAndSortedPhotos.count - 1)
+            let nextPhoto = filteredAndSortedPhotos[nextIndex]
+            selectedPhotos = [nextPhoto]
+            lastSelectedIndexPath = indexPath(for: nextPhoto)
         } else {
             selectedPhotos.removeAll()
             lastSelectedIndexPath = nil

@@ -59,6 +59,8 @@ struct MacThumbGridView: NSViewRepresentable {
         let photosContentChanged = !photosChanged
             && coord.photos.flatMap(\.photos) != photos.flatMap(\.photos)
 
+        let oldPhotos = coord.photos
+
         coord.delegate = delegate
         coord.photos = photos
         coord.selectedPhotos = selectedPhotos
@@ -77,7 +79,20 @@ struct MacThumbGridView: NSViewRepresentable {
             buildCollectionView(in: scrollView, context: context)
         }
         if photosChanged {
-            collectionView.reloadData()
+            if !sizeChanged, let removal = removals(from: oldPhotos, to: photos) {
+                // Only photos were removed: delete those cells instead of reloading everything.
+                // The data source (coord.photos) is already updated.
+                collectionView.animator().performBatchUpdates({
+                    if !removal.sections.isEmpty {
+                        collectionView.deleteSections(removal.sections)
+                    }
+                    if !removal.items.isEmpty {
+                        collectionView.deleteItems(at: removal.items)
+                    }
+                }, completionHandler: nil)
+            } else {
+                collectionView.reloadData()
+            }
         }
         if selectedPhotosChanged || photosContentChanged {
 //            let latestMap  = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, $0) })
@@ -202,6 +217,40 @@ struct MacThumbGridView: NSViewRepresentable {
                 cv.window?.makeFirstResponder(cv)
             }
         }
+    }
+
+    /// Returns the index paths (in the old data) to delete if `new` is `old` with only some photos removed,
+    /// keeping order and section titles. Returns nil for any other kind of change.
+    private func removals(from old: [(title: String, photos: [PhotoItem])],
+                          to new: [(title: String, photos: [PhotoItem])]) -> (items: Set<IndexPath>, sections: IndexSet)? {
+        var items = Set<IndexPath>()
+        var sections = IndexSet()
+        var j = 0
+
+        for (s, oldGroup) in old.enumerated() {
+            if j < new.count, new[j].title == oldGroup.title {
+                // Same section: the new photos must be a subsequence of the old ones
+                let newGroup = new[j]
+                var k = 0
+                for (i, photo) in oldGroup.photos.enumerated() {
+                    if k < newGroup.photos.count, newGroup.photos[k].id == photo.id {
+                        k += 1
+                    } else {
+                        items.insert(IndexPath(item: i, section: s))
+                    }
+                }
+                guard k == newGroup.photos.count else {
+                    return nil
+                }
+                j += 1
+            } else {
+                sections.insert(s)
+            }
+        }
+        guard j == new.count, !items.isEmpty || !sections.isEmpty else {
+            return nil
+        }
+        return (items, sections)
     }
 
     private func photoIDs(from groups: [(title: String, photos: [PhotoItem])]) -> [PhotoItem.ID] {
