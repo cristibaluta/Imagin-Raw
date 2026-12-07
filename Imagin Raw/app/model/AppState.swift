@@ -33,6 +33,8 @@ class AppState: ObservableObject {
     let trashService: PhotoTrashService
     let duplicatesFinderModel: DuplicatesFinderViewModel
 
+    let gameControllerStore = GameControllerStore()
+
     private var cancellables = Set<AnyCancellable>()
 
     init() {
@@ -167,6 +169,17 @@ class AppState: ObservableObject {
             if let group = reviewGroupItem {
                 self?.reviewViewModel.setup(with: group)
                 self?.reviewViewModel.pageInfo = group.isPageReview ? self?.thumbsGridViewModel.currentPageInfo : nil
+            }
+        }
+
+        listenToGameController()
+    }
+
+    private func listenToGameController() {
+        let stream = gameControllerStore.buttonPresses
+        Task { [weak self] in
+            for await press in stream where press.isPressed {
+                self?.thumbsGridViewModel.handleGameControllerButton(press.button)
             }
         }
     }

@@ -622,6 +622,35 @@ class ThumbGridViewModel: ObservableObject {
         #endif
     }
 
+    // MARK: - Game controller
+
+    /// D-pad navigates like the arrow keys, the top button (Y, green) approves.
+    func handleGameControllerButton(_ button: GameControllerStore.ButtonPress.Button) {
+        guard !filteredAndSortedPhotos.isEmpty else {
+            return
+        }
+        switch button {
+            case .dpadLeft, .dpadRight:
+                let isLeft = button == .dpadLeft
+                if pageSize > 1 {
+                    goToPage(offset: isLeft ? -1 : 1)
+                } else if let photo = navigateTo(isLeft ? .leftArrow : .rightArrow) {
+                    pendingScrollPhotoId = photo.id
+                }
+            case .dpadUp, .dpadDown:
+                if let photo = navigateTo(button == .dpadUp ? .upArrow : .downArrow) {
+                    pendingScrollPhotoId = photo.id
+                }
+            case .y:
+                let targets = hoveredPhotoProvider?().map { [$0] } ?? selectedPhotos
+                if !targets.isEmpty {
+                    applyLabel(.approved, to: targets)
+                }
+            default:
+                break
+        }
+    }
+
     // MARK: - Pagination
 
     /// Page of the current selection, where pages are consecutive chunks of `pageSize` photos.
