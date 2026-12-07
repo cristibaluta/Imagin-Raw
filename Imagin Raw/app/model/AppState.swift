@@ -114,7 +114,12 @@ class AppState: ObservableObject {
                     guard let self else {
                         return
                     }
+                    let isSameSelection = self.selectedPhotos?.map(\.id) == photos.map(\.id)
                     self.selectedPhotos = photos
+                    // Only metadata changed (rating, label...): don't reload the preview
+                    if isSameSelection {
+                        return
+                    }
                     self.previewViewModel.loadPhotos(photos)
                     self.previewViewModel.pageInfo = self.thumbsGridViewModel.currentPageInfo
                     // Paging while reviewing: show the new page in the review

@@ -202,6 +202,17 @@ class ThumbGridViewModel: ObservableObject {
         result = result.sorted(by: photoSortComparator)
         filteredAndSortedPhotos = result
 
+        // Keep the selection pointing to the latest version of the photos (rating, label...),
+        // otherwise the selected photos no longer match the grid items and look deselected.
+        if !selectedPhotos.isEmpty {
+            let latest = Dictionary(result.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let refreshed = selectedPhotos.map { latest[$0.id] ?? $0 }
+            if refreshed != selectedPhotos {
+                isPaging = true
+                selectedPhotos = refreshed
+                isPaging = false
+            }
+        }
         // Group photos
         if let results = duplicatesFinderModel.duplicateScanResult {
             var index = 0
