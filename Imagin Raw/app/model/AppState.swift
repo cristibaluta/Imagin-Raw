@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 class AppState: ObservableObject {
@@ -116,6 +117,7 @@ class AppState: ObservableObject {
                     }
                     let isSameSelection = self.selectedPhotos?.map(\.id) == photos.map(\.id)
                     self.selectedPhotos = photos
+                    self.updateControllerLight(selected: photos, in: self.thumbsGridViewModel.filteredAndSortedPhotos)
                     // Only metadata changed (rating, label...): don't reload the preview
                     if isSameSelection {
                         return
@@ -158,6 +160,9 @@ class AppState: ObservableObject {
         thumbsGridViewModel.$filteredAndSortedPhotos
             .sink { [weak self] photos in
                 self?.previewViewModel.refreshMetadata(from: photos)
+                if let self {
+                    self.updateControllerLight(selected: self.thumbsGridViewModel.selectedPhotos, in: photos)
+                }
             }
             .store(in: &cancellables)
 
@@ -184,9 +189,50 @@ class AppState: ObservableObject {
         let stream = gameControllerStore.buttonPresses
         Task { [weak self] in
             for await press in stream where press.isPressed {
-                self?.thumbsGridViewModel.handleGameControllerButton(press.button)
+                self?.handleGameControllerButton(press.button)
             }
         }
+    }
+
+    private func handleGameControllerButton(_ button: GameControllerStore.ButtonPress.Button) {
+        switch button {
+            case .leftShoulder:
+                // Same as the F key: review the selection in fullscreen
+                let photos = thumbsGridViewModel.selectedPhotos
+                guard !photos.isEmpty else {
+                    return
+                }
+                if reviewGroup == nil {
+                    thumbsGridViewModel.buildReviewGroupItemFromPhotos(photos)
+                }
+                #if os(macOS)
+                if let window = NSApp.keyWindow ?? NSApp.mainWindow,
+                   !window.styleMask.contains(.fullScreen) {
+                    window.toggleFullScreen(nil)
+                }
+                #endif
+            case .leftTrigger:
+                // Escape: close the review
+                if reviewGroup != nil {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        reviewGroup = nil
+                    }
+                }
+            case .rightShoulder:
+                // Space: open the review
+                let photos = thumbsGridViewModel.selectedPhotos
+                if reviewGroup == nil, !photos.isEmpty {
+                    thumbsGridViewModel.buildReviewGroupItemFromPhotos(photos)
+                }
+            default:
+                thumbsGridViewModel.handleGameControllerButton(button)
+        }
+    }
+
+    private func updateControllerLight(selected: [PhotoItem], in all: [PhotoItem]) {
+        let photo = selected.first.flatMap { s in all.first(where: { $0.id == s.id }) ?? s }
+        let label = PhotoLabel(rawValue: photo?.xmp?.label ?? "") ?? .noLabel
+        gameControllerStore.setLabelColor(label)
     }
 
     /// Pending URL to open — set before the window is ready, consumed in handleOpenUrl.

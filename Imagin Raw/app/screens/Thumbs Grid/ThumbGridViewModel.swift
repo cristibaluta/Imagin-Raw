@@ -657,6 +657,11 @@ class ThumbGridViewModel: ObservableObject {
                 if !targets.isEmpty {
                     applyLabel(.approved, to: targets)
                 }
+            case .a:
+                let targets = hoveredPhotoProvider?().map { [$0] } ?? selectedPhotos
+                if !targets.isEmpty {
+                    toggleRejectedState(for: targets)
+                }
             default:
                 break
         }
