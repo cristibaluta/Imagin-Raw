@@ -398,13 +398,36 @@ extension GameControllerStore {
             setLight(controller, red: 1, green: 1, blue: 1)
             return
         }
-        var r: CGFloat = 1, g: CGFloat = 1, b: CGFloat = 1, a: CGFloat = 1
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 1, a: CGFloat = 1
         #if os(macOS)
-        (label.nsColor.usingColorSpace(.sRGB) ?? .white).getRed(&r, green: &g, blue: &b, alpha: &a)
+        (label.nsColor.usingColorSpace(.sRGB) ?? .white).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
         #else
-        label.uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        label.uiColor.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
         #endif
-        setLight(controller, red: Float(r), green: Float(g), blue: Float(b))
+
+        // The LED is very bright and mixes channels additively, so UI colors look
+        // pastel on it. Keep only the hue at full saturation, then apply a gamma
+        // curve so the weaker channels drop out and the color looks pure.
+        let (r, g, b) = Self.rgb(hue: Double(h))
+        let gamma = 2.2
+        setLight(controller,
+                 red: Float(pow(r, gamma)),
+                 green: Float(pow(g, gamma)),
+                 blue: Float(pow(b, gamma)))
+    }
+
+    /// Fully saturated, full brightness RGB for a hue in 0...1.
+    private static func rgb(hue: Double) -> (Double, Double, Double) {
+        let h6 = (hue - hue.rounded(.down)) * 6
+        let x = 1 - abs(h6.truncatingRemainder(dividingBy: 2) - 1)
+        switch Int(h6) {
+            case 0:  return (1, x, 0)
+            case 1:  return (x, 1, 0)
+            case 2:  return (0, 1, x)
+            case 3:  return (0, x, 1)
+            case 4:  return (x, 0, 1)
+            default: return (1, 0, x)
+        }
     }
 
     private func setLight(_ controller: GCController, red: Float, green: Float, blue: Float) {
