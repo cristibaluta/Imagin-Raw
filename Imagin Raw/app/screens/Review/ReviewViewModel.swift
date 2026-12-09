@@ -16,6 +16,10 @@ class ReviewViewModel: ObservableObject {
     /// Page of the displayed photos when reviewing a page of the selection, nil otherwise
     @Published var pageInfo: PageInfo?
 
+    @Published private var focusedId: UUID? = nil
+    private enum FocusEdge { case first, last }
+    private var pendingFocus: FocusEdge? = nil
+
     let previewsManager: PhotoCacheManager
     private let fullResManager: PhotoCacheManager
 
@@ -46,6 +50,12 @@ class ReviewViewModel: ObservableObject {
         self.onMarkForDeletion = reviewGroupItem.onMarkForDeletion
         self.onNavigate = reviewGroupItem.onNavigate
         self.isPageReview = reviewGroupItem.isPageReview
+        // Keep the focus when the same photos are shown again, otherwise start at the edge we came from
+        if let id = focusedId, pendingFocus == nil, photos.contains(where: { $0.id == id }) {
+            return
+        }
+        focusedId = (pendingFocus == .last ? photos.last : photos.first)?.id
+        pendingFocus = nil
     }
 
     var hoveredPhoto: PhotoItem? {
@@ -168,7 +178,7 @@ class ReviewViewModel: ObservableObject {
 
     /// Hovered photo, or all photos when the mouse is outside any of them.
     private var targetPhotos: [PhotoItem] {
-        if let photo = hoveredPhoto {
+        if let photo = hoveredPhoto ?? focusedPhoto {
             return [photo]
         }
         return photos
@@ -204,7 +214,12 @@ class ReviewViewModel: ObservableObject {
         if isPageReview {
             onRemove?(photo)
         }
+        let removedIndex = photos.firstIndex { $0.id == photo.id }
         photos.removeAll { $0.id == photo.id }
+        if focusedId == photo.id {
+            let idx = min(removedIndex ?? 0, photos.count - 1)
+            focusedId = photos.indices.contains(idx) ? photos[idx].id : nil
+        }
         if hoveredPhotoId == photo.id {
             hoveredPhotoId = nil
         }
@@ -252,6 +267,50 @@ class ReviewViewModel: ObservableObject {
             return info.index < info.count - 1
         }
         return groupIndex < totalGroups - 1
+    }
+
+    // MARK: - Photo focus
+
+    /// True when the arrow keys move a focus highlight between the photos of a page.
+    /// Not used for a single photo, nor for duplicate groups.
+    var usesPhotoFocus: Bool {
+        isPageReview && photos.count > 1 && appPrefs.bool(.reviewNavigatePhotos)
+    }
+
+    var focusedPhotoId: UUID? {
+        usesPhotoFocus ? focusedId : nil
+    }
+
+    private var focusedPhoto: PhotoItem? {
+        guard usesPhotoFocus, let id = focusedId else {
+            return nil
+        }
+        return photos.first { $0.id == id }
+    }
+
+    /// Arrow key: moves the focus to the previous photo, or to the previous page after the first one.
+    func stepLeft() {
+        step(-1)
+    }
+
+    /// Arrow key: moves the focus to the next photo, or to the next page after the last one.
+    func stepRight() {
+        step(1)
+    }
+
+    private func step(_ direction: Int) {
+        guard usesPhotoFocus else {
+            direction < 0 ? navigateLeft() : navigateRight()
+            return
+        }
+        let current = photos.firstIndex { $0.id == focusedId } ?? (direction < 0 ? photos.count : -1)
+        let next = current + direction
+        if photos.indices.contains(next) {
+            focusedId = photos[next].id
+        } else if direction < 0 ? canNavigateLeft : canNavigateRight {
+            pendingFocus = direction < 0 ? .last : .first
+            onPageChange?(direction)
+        }
     }
 
     func navigateLeft() {

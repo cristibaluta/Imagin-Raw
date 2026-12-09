@@ -23,6 +23,8 @@ struct MacFitGridView: NSViewRepresentable {
     var panPosition: CGPoint = CGPoint(x: 0.5, y: 0.5)
     /// When true, mouse movement over the photos doesn't pan (e.g. pointer is on the minimap).
     var isPanLocked: Bool = false
+    /// Photo highlighted with a blue border and an always visible info bar.
+    var focusedPhotoId: UUID?
     var onPanChanged: ((CGPoint) -> Void)?
     var onViewportChanged: ((CGSize) -> Void)?
     var onHoverChanged: ((PhotoItem?) -> Void)?
@@ -58,6 +60,7 @@ struct MacFitGridView: NSViewRepresentable {
         scrollView.documentView = cv
 
         coord.photos = photos
+        coord.focusedPhotoId = focusedPhotoId
         coord.cacheManager = cacheManager
         coord.collectionView = cv
         coord.layout = layout
@@ -78,6 +81,7 @@ struct MacFitGridView: NSViewRepresentable {
         let zoomChanged = coord.isZoomed != isZoomed || coord.fullResImages.count != fullResImages.count
 
         coord.photos = photos
+        coord.focusedPhotoId = focusedPhotoId
         coord.isZoomed = isZoomed
         coord.fullResImages = fullResImages
         coord.onPositionChanged = onPanChanged

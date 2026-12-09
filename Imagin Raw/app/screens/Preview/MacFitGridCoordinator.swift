@@ -10,6 +10,8 @@ import AppKit
 @MainActor
 final class MacFitGridCoordinator: NSObject, NSCollectionViewDataSource {
     var photos: [PhotoItem] = []
+    /// Photo highlighted with the focus border, nil when there is none
+    var focusedPhotoId: UUID?
     var cacheManager: PhotoCacheManager?
     weak var collectionView: NSCollectionView?
     weak var layout: MacFitGridLayout?
@@ -48,6 +50,9 @@ final class MacFitGridCoordinator: NSObject, NSCollectionViewDataSource {
         let item = collectionView.makeItem(withIdentifier: MacFitImageCell.identifier, for: indexPath)
         if let cell = item as? MacFitImageCell, let cacheManager, indexPath.item < photos.count {
             let photo = photos[indexPath.item]
+            defer {
+                cell.setFocused(photo.id == focusedPhotoId)
+            }
             cell.configure(with: photo,
                            cacheManager: cacheManager,
                            zoomImage: zoomImage(for: photo),
@@ -89,6 +94,7 @@ final class MacFitGridCoordinator: NSObject, NSCollectionViewDataSource {
         for cell in visibleCells {
             if let id = cell.currentPhoto?.id, let photo = photos.first(where: { $0.id == id }) {
                 cell.update(photo: photo, canRemove: photos.count > 1)
+                cell.setFocused(photo.id == focusedPhotoId)
             }
         }
     }

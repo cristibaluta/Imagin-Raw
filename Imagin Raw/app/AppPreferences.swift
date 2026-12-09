@@ -21,6 +21,7 @@ enum AppPreference: String, RCPreferencesProtocol, CaseIterable {
     case exportPadding  = "ExportPadding"
     case exportAlignment = "ExportAlignment"
     case exifExpanded   = "ExifExpanded"
+    case reviewNavigatePhotos = "ReviewNavigatePhotos"
 
     // MARK: - Sidebar
     case expandedFolders = "ExpandedFolders"
@@ -65,6 +66,7 @@ enum AppPreference: String, RCPreferencesProtocol, CaseIterable {
             case .exportPadding:            return 0.0
             case .exportAlignment:          return ExportAlignment.center.rawValue
             case .exifExpanded:             return true
+            case .reviewNavigatePhotos:     return true
             case .expandedFolders:          return Data()
             case .selectedFolder:           return Data()
             case .sortOption:               return "Date Captured"

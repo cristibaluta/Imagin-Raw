@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var cacheSize: String = "Calculating..."
     @State private var selectedTheme: String = appPrefs.string(.theme)
     @State private var selectedPreview: String = appPrefs.string(.previewSize)
+    @State private var reviewNavigatePhotos: Bool = appPrefs.bool(.reviewNavigatePhotos)
 
     var body: some View {
         VStack(spacing: 20) {
@@ -83,6 +84,25 @@ struct SettingsView: View {
                 .onChange(of: selectedPreview) { _, value in
                     appPrefs.set(value, forKey: .previewSize)
                 }
+            }
+
+            // Review navigation
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Review: Navigate Photo by Photo")
+                        .font(.headline)
+                    Text("With several photos in review mode, the arrow keys move a blue highlight from photo to photo. When off, they jump between pages.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle("", isOn: $reviewNavigatePhotos)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .onChange(of: reviewNavigatePhotos) { _, value in
+                        appPrefs.set(value, forKey: .reviewNavigatePhotos)
+                    }
             }
 
             // Delete Cache

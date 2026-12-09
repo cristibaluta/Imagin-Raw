@@ -30,6 +30,7 @@ struct ReviewView: View {
                        fullResImages: viewModel.fullResImages,
                        panPosition: panPosition,
                        isPanLocked: isMinimapActive,
+                       focusedPhotoId: viewModel.focusedPhotoId,
                        onPanChanged: { panPosition = $0 },
                        onViewportChanged: { if viewport != $0 { viewport = $0 } },
                        onHoverChanged: { viewModel.hoveredPhotoId = $0?.id },
@@ -88,8 +89,8 @@ struct ReviewView: View {
                     isFocused = true
                 }
             }
-            .background(KeyEventInterceptor(onLeft: viewModel.navigateLeft,
-                                            onRight: viewModel.navigateRight))
+            .background(KeyEventInterceptor(onLeft: viewModel.stepLeft,
+                                            onRight: viewModel.stepRight))
     }
 
     // MARK: - Top bar

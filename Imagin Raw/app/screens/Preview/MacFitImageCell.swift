@@ -25,6 +25,10 @@ final class MacFitImageCell: NSCollectionViewItem {
     private let zoomView = MacZoomImageView(frame: .zero)
     private let overlay = MacFitCellOverlay()
     private let stateBorder = NSView()
+    /// Thin blue border marking the photo that has the keyboard focus (drawn above the state border)
+    private let focusBorder = NSView()
+    private var isHovering = false
+    private(set) var isFocused = false
     private var loadTask: Task<Void, Never>?
     private(set) var currentPhoto: PhotoItem?
 
@@ -36,7 +40,10 @@ final class MacFitImageCell: NSCollectionViewItem {
         }
         stateBorder.wantsLayer = true
         stateBorder.layer?.borderWidth = 0
-        for sub in [fitImageView, zoomView, stateBorder, overlay] {
+        focusBorder.wantsLayer = true
+        focusBorder.layer?.borderWidth = 0
+        focusBorder.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        for sub in [fitImageView, zoomView, stateBorder, focusBorder, overlay] {
             sub.frame = container.bounds
             sub.autoresizingMask = [.width, .height]
             container.addSubview(sub)
@@ -58,7 +65,8 @@ final class MacFitImageCell: NSCollectionViewItem {
             guard let self else {
                 return
             }
-            self.overlay.isHidden = !inside
+            self.isHovering = inside
+            self.updateOverlayVisibility()
             actions.onHover(inside ? self.currentPhoto : nil)
         }
         overlay.onRatingChanged = { [weak self] rating in
@@ -120,6 +128,18 @@ final class MacFitImageCell: NSCollectionViewItem {
         stateBorder.layer?.borderWidth = color == nil ? 0 : 4
     }
 
+    /// Marks the cell as the focused one: thin blue border and the info overlay always visible.
+    func setFocused(_ focused: Bool) {
+        isFocused = focused
+        focusBorder.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        focusBorder.layer?.borderWidth = focused ? 2 : 0
+        updateOverlayVisibility()
+    }
+
+    private func updateOverlayVisibility() {
+        overlay.isHidden = !(isHovering || isFocused)
+    }
+
     /// Shows the full resolution image panned by `position`, or the fitted preview when `image` is nil.
     func setZoom(image: IRImage?, position: CGPoint) {
         if zoomView.image !== image {
@@ -143,7 +163,8 @@ final class MacFitImageCell: NSCollectionViewItem {
         loadTask?.cancel()
         loadTask = nil
         currentPhoto = nil
-        overlay.isHidden = true
+        isHovering = false
+        setFocused(false)
         stateBorder.layer?.borderWidth = 0
         fitImageView.image = nil
         setZoom(image: nil, position: CGPoint(x: 0.5, y: 0.5))
