@@ -122,6 +122,13 @@ struct MainView: View {
                         }
                 }
             }
+            #if os(macOS)
+            .onChange(of: appState.reviewGroup == nil) { _, isClosed in
+                if isClosed {
+                    restoreThumbsFocus()
+                }
+            }
+            #endif
             .onChange(of: geo.size.width) { _, w in
                 windowWidth = w
             }
@@ -349,3 +356,34 @@ struct MainView: View {
         }
     }
 }
+
+#if os(macOS)
+import AppKit
+
+extension MainView {
+    /// The review view owned the keyboard focus; give it back to the thumbnails grid when it closes.
+    fileprivate func restoreThumbsFocus() {
+        DispatchQueue.main.async {
+            guard let window = NSApp.keyWindow ?? NSApp.mainWindow,
+                  let root = window.contentView,
+                  !(window.firstResponder is NSText),
+                  let grid = Self.findView(ofType: MacKeyableCollectionView.self, in: root) else {
+                return
+            }
+            window.makeFirstResponder(grid)
+        }
+    }
+
+    private static func findView<T: NSView>(ofType type: T.Type, in view: NSView) -> T? {
+        if let match = view as? T {
+            return match
+        }
+        for sub in view.subviews {
+            if let match = findView(ofType: type, in: sub) {
+                return match
+            }
+        }
+        return nil
+    }
+}
+#endif
