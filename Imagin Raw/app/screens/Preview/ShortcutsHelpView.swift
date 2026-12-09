@@ -18,25 +18,18 @@ struct ShortcutsHelpView: View {
     var body: some View {
         VStack(spacing: 20) {
             // Header
-            VStack(spacing: 10) {
-                HStack(spacing: 24) {
-                    inputButton(.keyboard, systemImage: "keyboard")
-                    inputButton(.controller, systemImage: "gamecontroller")
-                }
-
-                VStack(spacing: 4) {
-                    Text(inputKind == .keyboard ? "Keyboard Shortcuts" : "Controller Shortcuts")
-                        .font(.title2)
-                        .fontWeight(.medium)
-                        .foregroundColor(.primary)
-                }
+            HStack(spacing: 24) {
+                inputButton(.keyboard, systemImage: "keyboard")
+                inputButton(.controller, systemImage: "gamecontroller")
             }
 
+            Spacer()
             if inputKind == .controller {
                 ControllerShortcutsView()
             } else {
                 KeyboardShortcutsView()
             }
+            Spacer()
         }
         .padding(.top, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

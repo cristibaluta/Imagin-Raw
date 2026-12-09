@@ -113,8 +113,8 @@ struct KeyboardShortcutsView: View {
 
     /// A square bracket above the number row covering the keys from `from` to `to` (key indices).
     private func bracket(from: CGFloat, to: CGFloat, color: Color = .accentColor) -> some View {
-        let x1 = left(from)
-        let x2 = left(to) + keySize
+        let x1 = left(from) + keySize * 0.2
+        let x2 = left(to) + keySize * 0.8
         return Path { path in
             path.move(to: CGPoint(x: x1, y: ky - 3))
             path.addLine(to: CGPoint(x: x1, y: ky - 9))
