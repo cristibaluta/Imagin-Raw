@@ -12,7 +12,7 @@ struct KeyboardShortcutsView: View {
 
     private let pitch: CGFloat = 36
     private let keySize: CGFloat = 32
-    private let kx: CGFloat = 170
+    private let kx: CGFloat = 150
     private let ky: CGFloat = 60
     private let canvas = CGSize(width: 860, height: 340)
     private let arrowGlyphs = ["↑", "↓", "←", "→"]
@@ -107,7 +107,7 @@ struct KeyboardShortcutsView: View {
 
             // Bottom, staggered so the labels don't cross the lines
             below("Review mode (Space / F)", x: mid(5.5 + 2.75 - 0.5), keyBottom: rowTop(4) + keySize, depth: 12)
-            below("Navigate", sub: "← → photo   ↑ ↓ row", x: mid(13.25), keyBottom: rowTop(4) + keySize, depth: 12)
+            below("Navigate", x: mid(13.25), keyBottom: rowTop(4) + keySize, depth: 12)
             below("Toggle grid type", x: mid(4.75), keyBottom: rowTop(2) + keySize, depth: 34)
             below("Reject", sub: "⌥ Filter by rejected", color: .red,
                   x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 56)
@@ -142,11 +142,10 @@ struct KeyboardShortcutsView: View {
             } else {
                 shape.stroke(color ?? outline, lineWidth: color == nil ? 1.5 : 2)
             }
-            // Only the modifier and arrow symbols are written on the keys, the callouts name the rest
-            if key.isModifier || arrowGlyphs.contains(key.label) {
-                Text(key.label)
+            if key.label.count == 1 || key.isModifier || key.label == "⌫" || key.label == "space" {
+                Text(key.label == "space" ? "" : key.label.uppercased())
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Color.accentColor)
+                    .foregroundColor(color ?? (key.isModifier ? Color.accentColor : Color.secondary.opacity(0.5)))
             }
         }
         .frame(width: width, height: keySize)
