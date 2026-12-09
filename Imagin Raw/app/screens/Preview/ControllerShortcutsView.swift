@@ -3,77 +3,94 @@
 //  Imagin Raw
 //
 //  A game controller drawn from outlines, with callouts pointing to the buttons that have an action.
+//  Everything is laid out in the coordinates of a reference drawing and scaled to fit.
 //
 
 import SwiftUI
 
 struct ControllerShortcutsView: View {
 
-    private let size = CGSize(width: 520, height: 240)
-    private let outline = Color.secondary
+    // Reference drawing space, cropped to the controller plus label margins
+    fileprivate static let k: CGFloat = 0.4
+    fileprivate static let ox: CGFloat = 100
+    fileprivate static let oy: CGFloat = -60
+
+    private var canvas: CGSize {
+        CGSize(width: (1780 + 200) * Self.k, height: 780 * Self.k)
+    }
+    private let outline = Color.secondary.opacity(0.7)
     private let lineWidth: CGFloat = 2
 
-    private let dpad = CGPoint(x: 150, y: 100)
-    private let faceButtons = CGPoint(x: 370, y: 100)
+    private func ref(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: (x + Self.ox) * Self.k, y: (y + Self.oy) * Self.k)
+    }
+
+    private func scaled(_ v: CGFloat) -> CGFloat {
+        v * Self.k
+    }
 
     var body: some View {
         ZStack {
             ControllerBodyShape()
                 .stroke(outline, style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round))
 
-            // Bumpers
-            bumper(centerX: 175)
-            bumper(centerX: 345)
+            // Touchpad
+            RoundedRectangle(cornerRadius: scaled(30))
+                .stroke(outline, lineWidth: lineWidth)
+                .frame(width: scaled(315), height: scaled(180))
+                .position(ref(852, 306))
+
+            // Select / Start
+            capsule(at: ref(657, 277))
+            capsule(at: ref(1056, 277))
+
+            // Home
+            Circle()
+                .stroke(outline, lineWidth: lineWidth)
+                .frame(width: scaled(58), height: scaled(58))
+                .position(ref(851, 513))
 
             // Thumbsticks
-            stick(at: CGPoint(x: 215, y: 140))
-            stick(at: CGPoint(x: 305, y: 140))
-
-            // Center buttons
-            Circle()
-                .stroke(outline, lineWidth: 1.5)
-                .frame(width: 10, height: 10)
-                .position(x: 240, y: 90)
-            Circle()
-                .stroke(outline, lineWidth: 1.5)
-                .frame(width: 10, height: 10)
-                .position(x: 280, y: 90)
+            stick(at: ref(695, 505))
+            stick(at: ref(1008, 505))
 
             dpadShape
-            faceButtonsShape
+            faceButtons
 
-            // D-pad callouts
-            callout("Row up", at: CGPoint(x: dpad.x, y: 14),
-                    from: CGPoint(x: dpad.x, y: dpad.y - 32), to: CGPoint(x: dpad.x, y: 30))
-            callout("Previous photo", at: CGPoint(x: 46, y: dpad.y),
-                    from: CGPoint(x: dpad.x - 32, y: dpad.y), to: CGPoint(x: 96, y: dpad.y))
-            callout("Row down", at: CGPoint(x: 110, y: 226),
-                    from: CGPoint(x: dpad.x - 6, y: dpad.y + 32), to: CGPoint(x: 116, y: 210))
-            callout("Next photo", at: CGPoint(x: 215, y: 226),
-                    from: CGPoint(x: dpad.x + 32, y: dpad.y + 4), to: CGPoint(x: 202, y: 210))
+            // Left side callouts
+            callout("Close review", side: .left,
+                    points: [ref(247, 100), ref(487, 100), ref(575, 200)])
+            callout("Review fullscreen", side: .left,
+                    points: [ref(247, 195), ref(487, 195), ref(508, 215)])
+            callout("Navigate", side: .left,
+                    points: [ref(247, 373), ref(462, 373)])
 
-            // Face button callout
-            callout("Approve", at: CGPoint(x: faceButtons.x, y: 14), color: .green,
-                    from: CGPoint(x: faceButtons.x, y: faceButtons.y - 41), to: CGPoint(x: faceButtons.x, y: 30))
+            // Right side callouts
+            callout("Open review", side: .right,
+                    points: [ref(1455, 195), ref(1215, 195), ref(1195, 215)])
+            callout("Approve", side: .right, color: .green,
+                    points: [ref(1455, 290), ref(1200, 290), ref(1192, 296)])
+            callout("Reject", side: .right, color: .red,
+                    points: [ref(1455, 576), ref(1270, 576), ref(1182, 478)])
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: canvas.width, height: canvas.height)
     }
 
     // MARK: - Parts
 
-    private func bumper(centerX: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 6)
+    private func capsule(at point: CGPoint) -> some View {
+        Capsule()
             .stroke(outline, lineWidth: lineWidth)
-            .frame(width: 80, height: 12)
-            .position(x: centerX, y: 40)
+            .frame(width: scaled(34), height: scaled(62))
+            .position(point)
     }
 
     private func stick(at point: CGPoint) -> some View {
         ZStack {
             Circle().stroke(outline, lineWidth: lineWidth)
-            Circle().stroke(outline.opacity(0.5), lineWidth: 1).padding(7)
+            Circle().stroke(outline.opacity(0.6), lineWidth: 1).padding(scaled(24))
         }
-        .frame(width: 40, height: 40)
+        .frame(width: scaled(130), height: scaled(130))
         .position(point)
     }
 
@@ -81,100 +98,117 @@ struct ControllerShortcutsView: View {
         DPadShape()
             .stroke(Color.accentColor, style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round))
             .background(DPadShape().fill(Color.accentColor.opacity(0.25)))
-            .frame(width: 66, height: 66)
-            .position(dpad)
+            .frame(width: scaled(155), height: scaled(155))
+            .position(ref(542, 372))
     }
 
-    private var faceButtonsShape: some View {
+    private var faceButtons: some View {
         ZStack {
-            faceButton("Y", offset: CGSize(width: 0, height: -28), color: .green, active: true)
-            faceButton("X", offset: CGSize(width: -28, height: 0), color: outline, active: false)
-            faceButton("B", offset: CGSize(width: 28, height: 0), color: outline, active: false)
-            faceButton("A", offset: CGSize(width: 0, height: 28), color: outline, active: false)
+            faceButton("Y", at: ref(1160, 300), color: .green, active: true)
+            faceButton("X", at: ref(1089, 371), color: outline, active: false)
+            faceButton("B", at: ref(1232, 371), color: outline, active: false)
+            faceButton("A", at: ref(1163, 444), color: .red, active: true)
         }
-        .position(faceButtons)
     }
 
-    private func faceButton(_ letter: String, offset: CGSize, color: Color, active: Bool) -> some View {
+    private func faceButton(_ letter: String, at point: CGPoint, color: Color, active: Bool) -> some View {
         ZStack {
             Circle()
                 .fill(active ? color.opacity(0.3) : Color.clear)
             Circle()
-                .stroke(color, lineWidth: active ? lineWidth : 1.5)
+                .stroke(color, lineWidth: lineWidth)
             Text(letter)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(color)
         }
-        .frame(width: 26, height: 26)
-        .offset(offset)
+        .frame(width: scaled(62), height: scaled(62))
+        .position(point)
     }
 
+    private enum Side {
+        case left, right
+    }
+
+    /// A polyline starting at the label and ending on the button, with a dot on the button.
     private func callout(_ text: String,
-                         at labelPosition: CGPoint,
+                         side: Side,
                          color: Color = .accentColor,
-                         from start: CGPoint,
-                         to end: CGPoint) -> some View {
-        ZStack {
+                         points: [CGPoint]) -> some View {
+        let start = points[0]
+        let labelWidth: CGFloat = 130
+        let gap: CGFloat = 8
+        let labelCenterX = side == .left ? start.x - gap - labelWidth / 2 : start.x + gap + labelWidth / 2
+
+        return ZStack {
             Path { path in
-                path.move(to: start)
-                path.addLine(to: end)
+                path.move(to: points[0])
+                for p in points.dropFirst() {
+                    path.addLine(to: p)
+                }
             }
-            .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            .stroke(color.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 
             Circle()
                 .fill(color)
                 .frame(width: 5, height: 5)
-                .position(start)
+                .position(points[points.count - 1])
 
             Text(text)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(color)
-                .fixedSize()
-                .position(labelPosition)
+                .lineLimit(1)
+                .frame(width: labelWidth, alignment: side == .left ? .trailing : .leading)
+                .position(x: labelCenterX, y: start.y)
         }
     }
 }
 
 // MARK: - Shapes
 
-/// Outline of the controller: top edge, shoulders, two grips and the bottom between them.
-/// Drawn in a 520x240 coordinate space; the right half is defined and mirrored for the left.
+/// Outline of the controller in reference coordinates, scaled and offset to the view's canvas.
+/// The right half is defined and mirrored for the left.
 private struct ControllerBodyShape: Shape {
 
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 520
-        let sy = rect.height / 240
+    private static let centerX: CGFloat = 850
 
-        func p(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: rect.minX + point.x * sx, y: rect.minY + point.y * sy)
+    func path(in rect: CGRect) -> Path {
+        func mirror(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: 2 * Self.centerX - p.x, y: p.y)
         }
-        func mirror(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: 520 - point.x, y: point.y)
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: x, y: y)
         }
 
         // Right half, from the top center clockwise to the bottom center
-        let start = CGPoint(x: 260, y: 56)
-        let segments: [(end: CGPoint, ctrl: CGPoint)] = [
-            (CGPoint(x: 385, y: 64), CGPoint(x: 320, y: 52)),   // top edge
-            (CGPoint(x: 428, y: 100), CGPoint(x: 415, y: 68)),  // shoulder
-            (CGPoint(x: 455, y: 185), CGPoint(x: 445, y: 135)), // outer grip
-            (CGPoint(x: 418, y: 205), CGPoint(x: 462, y: 210)), // grip bottom
-            (CGPoint(x: 365, y: 155), CGPoint(x: 385, y: 200)), // inner grip
-            (CGPoint(x: 260, y: 172), CGPoint(x: 330, y: 172))  // bottom center
+        let start = pt(850, 235)
+        let segments: [(end: CGPoint, c1: CGPoint, c2: CGPoint)] = [
+            (pt(1085, 225), pt(1040, 235), pt(1040, 235)),   // behind the touchpad
+            (pt(1128, 202), pt(1105, 225), pt(1115, 210)),   // R2 dip
+            (pt(1200, 212), pt(1160, 195), pt(1180, 200)),   // R1 bump
+            (pt(1338, 680), pt(1290, 260), pt(1340, 500)),   // outer grip
+            (pt(1215, 812), pt(1340, 790), pt(1270, 830)),   // grip bottom
+            (pt(1090, 600), pt(1150, 800), pt(1130, 680)),   // inner grip
+            (pt(1060, 595), pt(1080, 590), pt(1070, 590)),   // notch
+            (pt(850, 590), pt(960, 600), pt(900, 585))       // bottom center
         ]
 
         var path = Path()
-        path.move(to: p(start))
+        path.move(to: start)
         for s in segments {
-            path.addQuadCurve(to: p(s.end), control: p(s.ctrl))
+            path.addCurve(to: s.end, control1: s.c1, control2: s.c2)
         }
         // Left half, walking back to the start
         let points = [start] + segments.map(\.end)
         for i in stride(from: segments.count, to: 0, by: -1) {
-            path.addQuadCurve(to: p(mirror(points[i - 1])), control: p(mirror(segments[i - 1].ctrl)))
+            let s = segments[i - 1]
+            path.addCurve(to: mirror(points[i - 1]), control1: mirror(s.c2), control2: mirror(s.c1))
         }
         path.closeSubpath()
-        return path
+
+        let k = ControllerShortcutsView.k
+        return path.applying(CGAffineTransform(a: k, b: 0, c: 0, d: k,
+                                               tx: ControllerShortcutsView.ox * k,
+                                               ty: ControllerShortcutsView.oy * k))
     }
 }
 
@@ -182,7 +216,7 @@ private struct ControllerBodyShape: Shape {
 private struct DPadShape: Shape {
 
     func path(in rect: CGRect) -> Path {
-        let arm = rect.width * 0.32
+        let arm = rect.width * 0.34
         let a = (rect.width - arm) / 2
         let b = a + arm
         let r = rect
