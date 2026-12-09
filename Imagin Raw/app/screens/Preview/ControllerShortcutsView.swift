@@ -58,7 +58,7 @@ struct ControllerShortcutsView: View {
             faceButtons
 
             // Left side callouts
-            callout("Close review", side: .left,
+            callout("Hold: ⇧ pages in review", side: .left,
                     points: [ref(247, 100), ref(487, 100), ref(575, 200)])
             callout("Review fullscreen", side: .left,
                     points: [ref(247, 195), ref(487, 195), ref(508, 215)])

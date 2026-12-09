@@ -37,6 +37,8 @@ class AppState: ObservableObject {
     let gameControllerStore = GameControllerStore()
 
     private var cancellables = Set<AnyCancellable>()
+    /// The left trigger acts as Shift while held
+    private var isControllerShiftHeld = false
 
     init() {
         fileSystemModel = FileSystemModel()
@@ -188,8 +190,12 @@ class AppState: ObservableObject {
     private func listenToGameController() {
         let stream = gameControllerStore.buttonPresses
         Task { [weak self] in
-            for await press in stream where press.isPressed {
-                self?.handleGameControllerButton(press.button)
+            for await press in stream {
+                if press.button == .leftTrigger {
+                    self?.isControllerShiftHeld = press.isPressed
+                } else if press.isPressed {
+                    self?.handleGameControllerButton(press.button)
+                }
             }
         }
     }
@@ -212,11 +218,18 @@ class AppState: ObservableObject {
                 }
                 #endif
             case .leftTrigger:
-                // Escape: close the review
+                break
+            case .dpadLeft, .dpadRight:
                 if reviewGroup != nil {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        reviewGroup = nil
+                    // Photo by photo, or page by page while the trigger (shift) is held
+                    let left = button == .dpadLeft
+                    if isControllerShiftHeld {
+                        left ? reviewViewModel.navigateLeft() : reviewViewModel.navigateRight()
+                    } else {
+                        left ? reviewViewModel.stepLeft() : reviewViewModel.stepRight()
                     }
+                } else {
+                    thumbsGridViewModel.handleGameControllerButton(button)
                 }
             case .rightShoulder:
                 // Space: open the review

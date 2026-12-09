@@ -90,7 +90,9 @@ struct ReviewView: View {
                 }
             }
             .background(KeyEventInterceptor(onLeft: viewModel.stepLeft,
-                                            onRight: viewModel.stepRight))
+                                            onRight: viewModel.stepRight,
+                                            onShiftLeft: viewModel.navigateLeft,
+                                            onShiftRight: viewModel.navigateRight))
     }
 
     // MARK: - Top bar
