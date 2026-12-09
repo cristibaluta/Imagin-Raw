@@ -79,18 +79,20 @@ struct KeyboardShortcutsView: View {
             }
 
             // Left
-            callout("1–5  Rating", sub: "⌥ 1–5  Filter by rating", side: .left,
-                    points: [CGPoint(x: kx - 22, y: rowMid(0)), CGPoint(x: left(0) - 1, y: rowMid(0))])
             callout("Approve", side: .left, color: .green,
                     points: [CGPoint(x: kx - 22, y: rowMid(2)), CGPoint(x: left(0.75) - 1, y: rowMid(2))])
             callout("Zoom in/out", sub: "⌘ Z  Undo trash", side: .left,
                     points: [CGPoint(x: kx - 22, y: rowMid(3)), CGPoint(x: left(1.25) - 1, y: rowMid(3))])
 
             // Top
+            bracket(from: 0, to: 4)
+            callout("1–5  Rating", sub: "⌥ 1–5  Filter by rating", side: .top,
+                    points: [CGPoint(x: mid(2), y: ky - 26), CGPoint(x: mid(2), y: ky - 9)])
+            bracket(from: 5, to: 9)
             callout("6–0  Labels", sub: "⌥ 6–0  Filter by label", side: .top,
-                    points: [CGPoint(x: mid(7), y: ky - 20), CGPoint(x: mid(7), y: ky - 1)])
+                    points: [CGPoint(x: mid(7), y: ky - 26), CGPoint(x: mid(7), y: ky - 9)])
             callout("Remove label", side: .top,
-                    points: [CGPoint(x: mid(10), y: ky - 20), CGPoint(x: mid(10), y: ky - 1)])
+                    points: [CGPoint(x: mid(10), y: ky - 26), CGPoint(x: mid(10), y: ky - 1)])
 
             // Right
             callout("Move to Trash", sub: "with ⌘", side: .right,
@@ -108,6 +110,19 @@ struct KeyboardShortcutsView: View {
     }
 
     // MARK: - Parts
+
+    /// A square bracket above the number row covering the keys from `from` to `to` (key indices).
+    private func bracket(from: CGFloat, to: CGFloat, color: Color = .accentColor) -> some View {
+        let x1 = left(from)
+        let x2 = left(to) + keySize
+        return Path { path in
+            path.move(to: CGPoint(x: x1, y: ky - 3))
+            path.addLine(to: CGPoint(x: x1, y: ky - 9))
+            path.addLine(to: CGPoint(x: x2, y: ky - 9))
+            path.addLine(to: CGPoint(x: x2, y: ky - 3))
+        }
+        .stroke(color.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+    }
 
     private func keyView(_ key: KeyCap) -> some View {
         let color = activeColor(key.label)
