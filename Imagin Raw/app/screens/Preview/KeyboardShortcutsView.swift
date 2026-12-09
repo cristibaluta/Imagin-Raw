@@ -12,9 +12,10 @@ struct KeyboardShortcutsView: View {
 
     private let pitch: CGFloat = 36
     private let keySize: CGFloat = 32
-    private let kx: CGFloat = 150
+    private let kx: CGFloat = 170
     private let ky: CGFloat = 60
-    private let canvas = CGSize(width: 800, height: 340)
+    private let canvas = CGSize(width: 860, height: 340)
+    private let arrowGlyphs = ["↑", "↓", "←", "→"]
 
     private let outline = Color.secondary.opacity(0.35)
 
@@ -50,6 +51,11 @@ struct KeyboardShortcutsView: View {
         result.append(KeyCap(label: "⌥", row: 4, x: 3.0, w: 1.25, isModifier: true))
         result.append(KeyCap(label: "⌘", row: 4, x: 4.25, w: 1.25, isModifier: true))
         result.append(KeyCap(label: "space", row: 4, x: 5.5, w: 5.5))
+        // Arrow keys, inverted T
+        result.append(KeyCap(label: "↑", row: 3, x: 13.25))
+        result.append(KeyCap(label: "←", row: 4, x: 12.25))
+        result.append(KeyCap(label: "↓", row: 4, x: 13.25))
+        result.append(KeyCap(label: "→", row: 4, x: 14.25))
         return result
     }
 
@@ -58,7 +64,7 @@ struct KeyboardShortcutsView: View {
             case "a": return .green
             case "x": return .red
             case "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-",
-                 "z", "s", "g", "f", "space", "⌫":
+                 "z", "s", "g", "f", "space", "⌫", "↑", "↓", "←", "→":
                 return .accentColor
             default: return nil
         }
@@ -101,6 +107,7 @@ struct KeyboardShortcutsView: View {
 
             // Bottom, staggered so the labels don't cross the lines
             below("Review mode (Space / F)", x: mid(5.5 + 2.75 - 0.5), keyBottom: rowTop(4) + keySize, depth: 12)
+            below("Navigate", sub: "← → photo   ↑ ↓ row", x: mid(13.25), keyBottom: rowTop(4) + keySize, depth: 12)
             below("Toggle grid type", x: mid(4.75), keyBottom: rowTop(2) + keySize, depth: 34)
             below("Reject", sub: "⌥ Filter by rejected", color: .red,
                   x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 56)
@@ -135,10 +142,11 @@ struct KeyboardShortcutsView: View {
             } else {
                 shape.stroke(color ?? outline, lineWidth: color == nil ? 1.5 : 2)
             }
-            if key.label.count == 1 || key.isModifier || key.label == "⌫" || key.label == "space" {
-                Text(key.label == "space" ? "" : key.label.uppercased())
+            // Only the modifier and arrow symbols are written on the keys, the callouts name the rest
+            if key.isModifier || arrowGlyphs.contains(key.label) {
+                Text(key.label)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(color ?? (key.isModifier ? Color.accentColor : Color.secondary.opacity(0.5)))
+                    .foregroundColor(Color.accentColor)
             }
         }
         .frame(width: width, height: keySize)
