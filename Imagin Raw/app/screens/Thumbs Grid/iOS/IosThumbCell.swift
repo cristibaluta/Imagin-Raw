@@ -321,7 +321,7 @@ final class IosThumbCell: UICollectionViewCell {
                 self?.onEndSelection?()
             })
         }
-        sheet.addAction(UIAlertAction(title: "Copy to...", style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: "Copy...", style: .default) { [weak self] _ in
             self?.delegate?.onCopyTo(photo: photo)
         })
         sheet.addAction(UIAlertAction(title: "Rename...", style: .default) { [weak self] _ in

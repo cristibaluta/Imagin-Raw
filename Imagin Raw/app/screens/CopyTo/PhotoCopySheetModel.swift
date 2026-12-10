@@ -65,6 +65,19 @@ class PhotoCopySheetModel: ObservableObject, Identifiable, @unchecked Sendable {
         }
     }
 
+    /// "Copy to .../Parent/Folder" when a destination is already set, "Quick Copy to ..." otherwise.
+    static func quickCopyTitle(_ base: String = "Copy to") -> String {
+        let saved = appPrefs.string(.copyToLastDestinationURL)
+        guard !saved.isEmpty, let url = URL(string: saved), url.isFileURL else {
+            return base + " ..."
+        }
+        let lastTwo = url.standardizedFileURL.pathComponents
+            .filter { $0 != "/" }
+            .suffix(2)
+            .joined(separator: "/")
+        return lastTwo.isEmpty ? base + " ..." : base + " .../" + lastTwo
+    }
+
     // MARK: - Persistence
 
     func saveSettings() {
