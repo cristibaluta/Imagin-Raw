@@ -34,17 +34,25 @@ struct SettingsView: View {
         }
         .padding(16)
         .frame(width: 600)
+        .preferredColorScheme(selectedColorScheme)
         .onAppear {
             calculateCacheSize()
         }
     }
 
+    /// The Settings scene isn't covered by the main window's modifier, so apply the theme here too.
+    private var selectedColorScheme: ColorScheme? {
+        switch selectedTheme {
+            case "light": return .light
+            case "dark":  return .dark
+            default:      return nil
+        }
+    }
+
     private var themeSectionView: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Appearance")
-                    .font(.headline)
-            }
+            Text("Appearance")
+                .font(.headline)
             Spacer()
             Picker("", selection: $selectedTheme) {
                 Text("System").tag("system")
