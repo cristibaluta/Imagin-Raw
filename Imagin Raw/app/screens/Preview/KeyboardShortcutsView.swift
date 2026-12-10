@@ -14,7 +14,7 @@ struct KeyboardShortcutsView: View {
     private let keySize: CGFloat = 32
     private let kx: CGFloat = 150
     private let ky: CGFloat = 60
-    private let canvas = CGSize(width: 860, height: 340)
+    private let canvas = CGSize(width: 860, height: 365)
     private let arrowGlyphs = ["↑", "↓", "←", "→"]
 
     private let outline = Color.secondary.opacity(0.35)
@@ -64,7 +64,7 @@ struct KeyboardShortcutsView: View {
             case "a": return .green
             case "x": return .red
             case "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-",
-                 "z", "s", "g", "f", "space", "⌫", "↑", "↓", "←", "→":
+                 "z", "s", "g", "f", "c", "space", "⌫", "↑", "↓", "←", "→":
                 return .accentColor
             default: return nil
         }
@@ -110,9 +110,10 @@ struct KeyboardShortcutsView: View {
             below("Navigate", x: mid(13.25), keyBottom: rowTop(4) + keySize, depth: 12)
             below("Toggle grid type", x: mid(4.75), keyBottom: rowTop(2) + keySize, depth: 34)
             below("Reject", sub: "⌥ Filter by rejected", color: .red,
-                  x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 78)
+                  x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 100)
             below("Toggle review in fullscreen", x: mid(3.75), keyBottom: rowTop(2) + keySize, depth: 56)
-            below("Toggle sidebar", x: mid(1.75), keyBottom: rowTop(2) + keySize, depth: 100)
+            below("Quick copy to", sub: "⌥ C", x: mid(3.25), keyBottom: rowTop(3) + keySize, depth: 78)
+            below("Toggle sidebar", x: mid(1.75), keyBottom: rowTop(2) + keySize, depth: 122)
         }
         .frame(width: canvas.width, height: canvas.height)
     }

@@ -70,6 +70,8 @@ struct ControllerShortcutsView: View {
                     points: [ref(1455, 195), ref(1215, 195), ref(1195, 215)])
             callout("Approve", side: .right, color: .green,
                     points: [ref(1455, 290), ref(1200, 290), ref(1192, 296)])
+            callout("Quick copy to", side: .right,
+                    points: [ref(1455, 480), ref(1258, 480), ref(1165, 371), ref(1125, 371)])
             callout("Reject", side: .right, color: .red,
                     points: [ref(1455, 576), ref(1270, 576), ref(1182, 478)])
         }
@@ -104,22 +106,22 @@ struct ControllerShortcutsView: View {
 
     private var faceButtons: some View {
         ZStack {
-            faceButton("Y", at: ref(1160, 300), color: .green, active: true)
-            faceButton("X", at: ref(1089, 371), color: outline, active: false)
-            faceButton("B", at: ref(1232, 371), color: outline, active: false)
-            faceButton("A", at: ref(1163, 444), color: .red, active: true)
+            faceButton(.triangle, at: ref(1160, 300), color: .green, active: true)
+            faceButton(.square, at: ref(1089, 371), color: .accentColor, active: true)
+            faceButton(.circle, at: ref(1232, 371), color: outline, active: false)
+            faceButton(.cross, at: ref(1163, 444), color: .red, active: true)
         }
     }
 
-    private func faceButton(_ letter: String, at point: CGPoint, color: Color, active: Bool) -> some View {
+    private func faceButton(_ kind: FaceSymbolShape.Kind, at point: CGPoint, color: Color, active: Bool) -> some View {
         ZStack {
             Circle()
                 .fill(active ? color.opacity(0.3) : Color.clear)
             Circle()
                 .stroke(color, lineWidth: lineWidth)
-            Text(letter)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(color)
+            FaceSymbolShape(kind: kind)
+                .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                .frame(width: scaled(30), height: scaled(30))
         }
         .frame(width: scaled(62), height: scaled(62))
         .position(point)
@@ -212,28 +214,71 @@ private struct ControllerBodyShape: Shape {
     }
 }
 
-/// A plus shaped d-pad.
+/// A d-pad made of four separate arms, each with a pointed end towards the center.
 private struct DPadShape: Shape {
 
     func path(in rect: CGRect) -> Path {
-        let arm = rect.width * 0.34
-        let a = (rect.width - arm) / 2
-        let b = a + arm
-        let r = rect
+        let w = rect.width
+        let half = w * 0.17        // half the arm width
+        let inset = w * 0.05       // rounding of the outer corners
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let gap = w * 0.06         // distance between the tip and the center
+
+        // Arm pointing up, in coordinates relative to the center
+        let top = -w / 2
+        let shoulder = -w * 0.20
+        let tip = -gap
+        let up: [CGPoint] = [
+            CGPoint(x: -half, y: top + inset),
+            CGPoint(x: -half + inset, y: top),
+            CGPoint(x: half - inset, y: top),
+            CGPoint(x: half, y: top + inset),
+            CGPoint(x: half, y: shoulder),
+            CGPoint(x: 0, y: tip),
+            CGPoint(x: -half, y: shoulder)
+        ]
+
         var path = Path()
-        path.move(to: CGPoint(x: r.minX + a, y: r.minY))
-        path.addLine(to: CGPoint(x: r.minX + b, y: r.minY))
-        path.addLine(to: CGPoint(x: r.minX + b, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX + b, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX + b, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.minX + a, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.minX + a, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.minX + a, y: r.minY + a))
-        path.closeSubpath()
+        for quarter in 0..<4 {
+            let angle = CGFloat(quarter) * .pi / 2
+            let c = cos(angle), s = sin(angle)
+            let pts = up.map {
+                CGPoint(x: center.x + $0.x * c - $0.y * s, y: center.y + $0.x * s + $0.y * c)
+            }
+            path.move(to: pts[0])
+            for p in pts.dropFirst() {
+                path.addLine(to: p)
+            }
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
+/// The PlayStation face button symbols: triangle, circle, cross, square.
+private struct FaceSymbolShape: Shape {
+
+    enum Kind { case triangle, circle, cross, square }
+    let kind: Kind
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        switch kind {
+            case .triangle:
+                path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+                path.closeSubpath()
+            case .circle:
+                path.addEllipse(in: rect)
+            case .cross:
+                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            case .square:
+                path.addRect(rect)
+        }
         return path
     }
 }

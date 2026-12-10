@@ -662,6 +662,11 @@ class ThumbGridViewModel: ObservableObject {
                 if !targets.isEmpty {
                     toggleRejectedState(for: targets)
                 }
+            case .x:
+                let targets = hoveredPhotoProvider?().map { [$0] } ?? selectedPhotos
+                if !targets.isEmpty {
+                    quickCopy(photos: targets)
+                }
             default:
                 break
         }
