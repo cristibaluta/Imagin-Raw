@@ -34,6 +34,7 @@ struct SettingsView: View {
         }
         .padding(16)
         .frame(width: 600)
+        .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(selectedColorScheme)
         .onAppear {
             calculateCacheSize()
