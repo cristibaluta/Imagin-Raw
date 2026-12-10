@@ -8,7 +8,8 @@
 import SwiftUI
 
 @MainActor
-struct RenameView: View {
+struct Rename_Sheet: View {
+
     @Environment(\.dismiss) private var dismiss
     let photosToRename: [PhotoItem]
 
@@ -148,11 +149,11 @@ struct RenameView: View {
                     Spacer()
 
                     HStack(spacing: 12) {
+                        Spacer()
                         Button("Cancel") {
                             dismiss()
                         }
                         .keyboardShortcut(.cancelAction)
-                        Spacer()
                         Button("Rename") {
                             appPrefs.set(renameByExifDate, forKey: .copyToRenameByExifDate)
                             appPrefs.set(customPrefix, forKey: .copyToCustomPrefix)

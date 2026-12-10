@@ -17,126 +17,141 @@ struct SettingsView: View {
     @State private var reviewNavigatePhotos: Bool = appPrefs.bool(.reviewNavigatePhotos)
 
     var body: some View {
-        VStack(spacing: 20) {
-
-            // Theme
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Appearance")
-                        .font(.headline)
-                }
-                Spacer()
-                Picker("", selection: $selectedTheme) {
-                    Text("System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 180)
-                .onChange(of: selectedTheme) { _, value in
-                    appPrefs.set(value, forKey: .theme)
-                    NotificationCenter.default.post(name: .colorSchemeDidChange, object: nil)
-                }
-            }
-
+        VStack(spacing: 16) {
+            themeSectionView
             Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Reset All Preferences")
-                        .font(.headline)
-                }
-                Spacer()
-                Button("Reset") {
-                    showResetConfirmation = true
-                }
-                .alert("Reset Preferences", isPresented: $showResetConfirmation) {
-                    Button("Cancel", role: .cancel) {}
-                    Button("Reset", role: .destructive) {
-                        resetAllPreferences()
-                    }
-                } message: {
-                    Text("Are you sure? This will reset all settings to defaults.")
-                }
-            }
-
+            resetSectionView
             Divider()
-
-            // Preview size
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Preview Size")
-                        .font(.headline)
-                    Text(previewDescription)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Restart the app to apply.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                Picker("", selection: $selectedPreview) {
-                    Text("1024 px").tag("s1024")
-                    Text("Large").tag("large")
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 180)
-                .onChange(of: selectedPreview) { _, value in
-                    appPrefs.set(value, forKey: .previewSize)
-                }
-            }
-
-            // Review navigation
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Review: Navigate Photo by Photo")
-                        .font(.headline)
-                    Text("With several photos in review mode, the arrow keys move a blue highlight from photo to photo. When off, they jump between pages.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                Toggle("", isOn: $reviewNavigatePhotos)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: reviewNavigatePhotos) { _, value in
-                        appPrefs.set(value, forKey: .reviewNavigatePhotos)
-                    }
-            }
-
-            // Delete Cache
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Delete Thumbnail Cache")
-                        .font(.headline)
-                    Text("Current size: \(cacheSize). Thumbnails will be regenerated as needed.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                Button("Delete") {
-                    showCacheConfirmation = true
-                }
-                .alert("Delete Cache", isPresented: $showCacheConfirmation) {
-                    Button("Cancel", role: .cancel) {}
-                    Button("Delete", role: .destructive) {
-                        deleteAllCache()
-                    }
-                } message: {
-                    Text("Are you sure? All cached thumbnails will be deleted.")
-                }
-            }
-
+            previewsSectionView
             Divider()
-
-            // Shortcuts
+            navigationSectionView
+            Divider()
+            cacheSectionView
+            Divider()
             ShortcutsHelpView()
+                .scaleEffect(0.7)
+                .frame(width: 600, height: 340)
         }
-        .padding(30)
-        .frame(width: 550)
+        .padding(16)
+        .frame(width: 600)
         .onAppear {
             calculateCacheSize()
+        }
+    }
+
+    private var themeSectionView: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Appearance")
+                    .font(.headline)
+            }
+            Spacer()
+            Picker("", selection: $selectedTheme) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 180)
+            .onChange(of: selectedTheme) { _, value in
+                appPrefs.set(value, forKey: .theme)
+                NotificationCenter.default.post(name: .colorSchemeDidChange, object: nil)
+            }
+        }
+    }
+
+    private var resetSectionView: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Reset All Preferences")
+                    .font(.headline)
+                Text("Little customizations you made in the app will be reset to default.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Reset") {
+                showResetConfirmation = true
+            }
+            .alert("Reset Preferences", isPresented: $showResetConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Reset", role: .destructive) {
+                    resetAllPreferences()
+                }
+            } message: {
+                Text("Are you sure? This will reset all settings to defaults.")
+            }
+        }
+    }
+
+    private var previewsSectionView: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Preview Size")
+                    .font(.headline)
+                Text(previewDescription)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Restart the app to apply.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Picker("", selection: $selectedPreview) {
+                Text("1024 px").tag("s1024")
+                Text("Large").tag("large")
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 180)
+            .onChange(of: selectedPreview) { _, value in
+                appPrefs.set(value, forKey: .previewSize)
+            }
+        }
+    }
+
+    private var navigationSectionView: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Review: Navigate Photo by Photo")
+                    .font(.headline)
+                Text("With several photos in review mode, the arrow keys move a blue highlight from photo to photo. When off, they jump between pages.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle("", isOn: $reviewNavigatePhotos)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .onChange(of: reviewNavigatePhotos) { _, value in
+                    appPrefs.set(value, forKey: .reviewNavigatePhotos)
+                }
+        }
+    }
+
+    private var cacheSectionView: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Delete Cache")
+                    .font(.headline)
+                Text("Current size: \(cacheSize). Deletes all thumbnails and previews. New cache will be regenerated as needed.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button("Delete") {
+                showCacheConfirmation = true
+            }
+            .alert("Delete Cache", isPresented: $showCacheConfirmation) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) {
+                    deleteAllCache()
+                }
+            } message: {
+                Text("Are you sure? All cached thumbnails and previews will be deleted.")
+            }
         }
     }
 
@@ -145,7 +160,7 @@ struct SettingsView: View {
             case "large":
                 return "Creates an image sized to fit this screen's height. The image is extracted from the RAW file; if the embedded preview is smaller than the screen, the smaller size is used."
             default:
-                return "Creates an image of 1024 px on the largest side."
+                return "Creates an image of 1024px on the largest side. The image will not look the best but will be faster to load."
         }
     }
 

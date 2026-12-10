@@ -108,12 +108,12 @@ struct ThumbGridView: View {
         }
         .preference(key: GridWidthPreferenceKey.self, value: viewModel.gridWidth)
         .sheet(item: $viewModel.copyJob) { model in
-            CopyToView(viewModel: model)
+            CopyTo_Sheet(viewModel: model)
                 .environmentObject(appState.fileSystemModel)
                 .interactiveDismissDisabled(false)
         }
         .sheet(item: $viewModel.renameJob) { model in
-            RenameView(photosToRename: model.photos)
+            Rename_Sheet(photosToRename: model.photos)
                 .interactiveDismissDisabled(false)
         }
         .sheet(item: $viewModel.exportJob) { job in

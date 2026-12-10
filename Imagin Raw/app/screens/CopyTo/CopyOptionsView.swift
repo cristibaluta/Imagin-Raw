@@ -116,8 +116,9 @@ struct CopyOptionsView: View {
             Spacer()
 
             HStack(spacing: 12) {
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
                 Button("Start Copying", action: onStart)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)

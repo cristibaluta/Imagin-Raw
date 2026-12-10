@@ -11,9 +11,9 @@ import SwiftUI
 struct ControllerShortcutsView: View {
 
     // Reference drawing space, cropped to the controller plus label margins
-    fileprivate static let k: CGFloat = 0.4
-    fileprivate static let ox: CGFloat = 100
-    fileprivate static let oy: CGFloat = -60
+    nonisolated fileprivate static let k: CGFloat = 0.4
+    nonisolated fileprivate static let ox: CGFloat = 100
+    nonisolated fileprivate static let oy: CGFloat = -60
 
     private var canvas: CGSize {
         CGSize(width: (1780 + 200) * Self.k, height: 780 * Self.k)

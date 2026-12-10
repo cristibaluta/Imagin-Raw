@@ -7,9 +7,8 @@
 
 import SwiftUI
 
-// MARK: - Container
+struct CopyTo_Sheet: View {
 
-struct CopyToView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: PhotoCopySheetModel
 
@@ -37,8 +36,5 @@ struct CopyToView: View {
                 .frame(minWidth: 500, minHeight: 420)
             }
         }
-//        .onDisappear {
-//            viewModel.stopAccessingSecurityScopedResources()
-//        }
     }
 }
