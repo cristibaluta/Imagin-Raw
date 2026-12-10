@@ -56,7 +56,8 @@ struct PhotoItem: Identifiable, Sendable {
         if let r = xmp?.rating, r > 0 {
             return r
         }
-        return exif?.rating ?? 0
+        // exif rating can come as -1. Our app doesn't handle it well, we need to cap to 0
+        return max(0, exif?.rating ?? 0)
     }
 
     var isRaw: Bool {
