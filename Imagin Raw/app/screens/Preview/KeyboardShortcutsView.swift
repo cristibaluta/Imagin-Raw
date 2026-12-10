@@ -106,12 +106,13 @@ struct KeyboardShortcutsView: View {
                              CGPoint(x: left(12) + 1.6 * pitch - 3, y: rowMid(0))])
 
             // Bottom, staggered so the labels don't cross the lines
-            below("Review mode (Space / F)", x: mid(5.5 + 2.75 - 0.5), keyBottom: rowTop(4) + keySize, depth: 12)
+            below("Toggle review mode", x: mid(5.5 + 2.75 - 0.5), keyBottom: rowTop(4) + keySize, depth: 12)
             below("Navigate", x: mid(13.25), keyBottom: rowTop(4) + keySize, depth: 12)
             below("Toggle grid type", x: mid(4.75), keyBottom: rowTop(2) + keySize, depth: 34)
             below("Reject", sub: "⌥ Filter by rejected", color: .red,
-                  x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 56)
-            below("Toggle sidebar", x: mid(1.75), keyBottom: rowTop(2) + keySize, depth: 78)
+                  x: mid(2.25), keyBottom: rowTop(3) + keySize, depth: 78)
+            below("Toggle review in fullscreen", x: mid(3.75), keyBottom: rowTop(2) + keySize, depth: 56)
+            below("Toggle sidebar", x: mid(1.75), keyBottom: rowTop(2) + keySize, depth: 100)
         }
         .frame(width: canvas.width, height: canvas.height)
     }
