@@ -200,10 +200,25 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Leaves fullscreen (if active) and closes the review
+    func exitFullScreenReview() {
+        #if os(macOS)
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow,
+           window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        }
+        #endif
+        reviewGroup = nil
+    }
+
     private func handleGameControllerButton(_ button: GameControllerStore.ButtonPress.Button) {
         switch button {
             case .leftShoulder:
-                // Same as the F key: review the selection in fullscreen
+                // Same as the F key: toggle the fullscreen review
+                if reviewGroup != nil {
+                    exitFullScreenReview()
+                    return
+                }
                 let photos = thumbsGridViewModel.selectedPhotos
                 guard !photos.isEmpty else {
                     return

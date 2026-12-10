@@ -69,6 +69,10 @@ struct ReviewView: View {
                 appState.reviewGroup = nil
                 return .handled
             }
+            .onKeyPress(characters: CharacterSet(charactersIn: "fF")) { _ in
+                appState.exitFullScreenReview()
+                return .handled
+            }
             .onKeyPress(characters: CharacterSet(charactersIn: "12345")) { press in
                 guard let rating = Int(String(press.characters)) else {
                     return .ignored
