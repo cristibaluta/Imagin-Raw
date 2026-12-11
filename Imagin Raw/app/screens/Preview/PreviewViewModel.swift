@@ -72,6 +72,11 @@ class PreviewViewModel: ObservableObject {
     }
 
     func loadPhotos(_ photos: [PhotoItem]) {
+        // Nothing selected (e.g. an empty folder): there is nothing to load, show the shortcuts help
+        guard !photos.isEmpty else {
+            reset()
+            return
+        }
         self.photos = photos
         loadingTask?.cancel()
 
