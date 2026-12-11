@@ -180,6 +180,21 @@ class AppState: ObservableObject {
             self?.thumbsGridViewModel.deselectPhoto(photo)
         }
 
+        // Keep the controller light in sync with the active photo of the review (focus, hover, metadata)
+        // and restore the selection's light when the review closes. The hop to the next run loop
+        // is needed because these publishers fire before the value changes.
+        reviewViewModel.objectWillChange
+            .merge(with: $reviewGroup.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                self.updateControllerLight(selected: self.thumbsGridViewModel.selectedPhotos,
+                                           in: self.thumbsGridViewModel.filteredAndSortedPhotos)
+            }
+            .store(in: &cancellables)
+
         reviewViewModel.onPageChange = { [weak self] offset in
             self?.thumbsGridViewModel.goToPage(offset: offset)
         }
@@ -286,7 +301,11 @@ class AppState: ObservableObject {
     }
 
     private func updateControllerLight(selected: [PhotoItem], in all: [PhotoItem]) {
-        let photo = selected.first.flatMap { s in all.first(where: { $0.id == s.id }) ?? s }
+        var photo = selected.first.flatMap { s in all.first(where: { $0.id == s.id }) ?? s }
+        // While reviewing, the light shows the active photo of the review
+        if reviewGroup != nil, let active = reviewViewModel.activeTarget ?? reviewViewModel.photos.first {
+            photo = active
+        }
         let label: PhotoLabel
         if photo?.state == .rejected {
             label = .rejected
