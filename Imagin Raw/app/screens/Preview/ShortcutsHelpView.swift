@@ -33,6 +33,17 @@ struct ShortcutsHelpView: View {
         }
         .padding(.top, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        #if os(macOS)
+        .onAppear {
+            if ControllerShortcutsRequest.consume() {
+                inputKind = .controller
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showControllerShortcuts)) { _ in
+            _ = ControllerShortcutsRequest.consume()
+            inputKind = .controller
+        }
+        #endif
     }
 
     private func inputButton(_ kind: InputKind, systemImage: String) -> some View {

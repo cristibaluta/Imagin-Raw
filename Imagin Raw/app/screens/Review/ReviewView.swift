@@ -145,6 +145,8 @@ struct ReviewView: View {
                 .help("Previous / next")
             }
 
+            ControllerSettingsButton(store: appState.gameControllerStore, bordered: true)
+
             Spacer()
 
             Button(action: viewModel.toggleZoom) {

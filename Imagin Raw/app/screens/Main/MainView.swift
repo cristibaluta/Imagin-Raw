@@ -303,6 +303,9 @@ struct MainView: View {
 
     @ViewBuilder
     private var primaryActionToolbarItems: some View {
+        #if os(macOS)
+        ControllerSettingsButton(store: appState.gameControllerStore)
+        #endif
         Menu {
             ForEach(appState.externalAppManager.discoveredPhotoApps) { photoApp in
                 Button(action: {
