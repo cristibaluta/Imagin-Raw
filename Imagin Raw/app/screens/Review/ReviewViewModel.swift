@@ -12,7 +12,15 @@ class ReviewViewModel: ObservableObject {
     @Published var syncedMousePosition = CGPoint(x: 0.5, y: 0.5)
     @Published var fullResImages: [String: IRImage] = [:]
     @Published var fullResLoading: Set<String> = []
-    @Published var hoveredPhotoId: UUID? = nil
+    @Published var hoveredPhotoId: UUID? = nil {
+        didSet {
+            // The highlight follows the mouse, so the focused photo is always the one actions apply to.
+            // Otherwise a stale hover would win over the arrow key navigation.
+            if let id = hoveredPhotoId, usesPhotoFocus, focusedId != id {
+                focusedId = id
+            }
+        }
+    }
     /// Page of the displayed photos when reviewing a page of the selection, nil otherwise
     @Published var pageInfo: PageInfo?
 
@@ -176,12 +184,34 @@ class ReviewViewModel: ObservableObject {
         updateLocalPhoto(newPhoto)
     }
 
-    /// Hovered photo, or all photos when the mouse is outside any of them.
-    private var targetPhotos: [PhotoItem] {
-        if let photo = hoveredPhoto ?? focusedPhoto {
+    /// The photo actions apply to: the hovered one, otherwise the focused one (photo by photo navigation).
+    var activeTarget: PhotoItem? {
+        focusedPhoto ?? hoveredPhoto
+    }
+
+    /// The active photo, or all photos when there is none (mouse outside any photo, no focus).
+    var targetPhotos: [PhotoItem] {
+        if let photo = activeTarget {
             return [photo]
         }
         return photos
+    }
+
+    /// Picks up rating/label/state changes of the displayed photos from the latest `allPhotos`,
+    /// so changes made from anywhere (joystick, grid, keyboard) show up while reviewing.
+    func refreshMetadata(from allPhotos: [PhotoItem]) {
+        guard !photos.isEmpty else {
+            return
+        }
+        let ids = Set(photos.map(\.id))
+        var latest: [UUID: PhotoItem] = [:]
+        for p in allPhotos where ids.contains(p.id) {
+            latest[p.id] = p
+        }
+        let updated = photos.map { latest[$0.id] ?? $0 }
+        if updated != photos {
+            photos = updated
+        }
     }
 
     func rateTargets(_ rating: Int) {

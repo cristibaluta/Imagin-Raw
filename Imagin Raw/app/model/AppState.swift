@@ -157,11 +157,19 @@ class AppState: ObservableObject {
             self?.thumbsGridViewModel.deselectPhoto(photo)
         }
         thumbsGridViewModel.hoveredPhotoProvider = { [weak self] in
-            self?.previewViewModel.hoveredPhoto
+            guard let self else {
+                return nil
+            }
+            // While reviewing, the actions target the active photo of the review
+            if self.reviewGroup != nil {
+                return self.reviewViewModel.activeTarget
+            }
+            return self.previewViewModel.hoveredPhoto
         }
         thumbsGridViewModel.$filteredAndSortedPhotos
             .sink { [weak self] photos in
                 self?.previewViewModel.refreshMetadata(from: photos)
+                self?.reviewViewModel.refreshMetadata(from: photos)
                 if let self {
                     self.updateControllerLight(selected: self.thumbsGridViewModel.selectedPhotos, in: photos)
                 }
@@ -251,6 +259,15 @@ class AppState: ObservableObject {
                 let photos = thumbsGridViewModel.selectedPhotos
                 if reviewGroup == nil, !photos.isEmpty {
                     thumbsGridViewModel.buildReviewGroupItemFromPhotos(photos)
+                }
+            case .y where reviewGroup != nil:
+                reviewViewModel.approveTargets()
+            case .a where reviewGroup != nil:
+                reviewViewModel.toggleDeleteTargets()
+            case .x where reviewGroup != nil:
+                let targets = reviewViewModel.targetPhotos
+                if !targets.isEmpty {
+                    thumbsGridViewModel.quickCopy(photos: targets)
                 }
             default:
                 thumbsGridViewModel.handleGameControllerButton(button)
