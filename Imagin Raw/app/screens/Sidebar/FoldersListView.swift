@@ -93,6 +93,12 @@ struct FoldersListView: View {
 
     private func loadSelectedFolder() {
         #if os(macOS)
+        // Only restore the saved folder when nothing is selected yet. This view also appears in the
+        // folder popover and when the sidebar reopens; re-assigning the same folder there would
+        // reload the thumbnails every time.
+        guard fileSystemModel.selectedFolder == nil else {
+            return
+        }
         if let data = UserDefaults.standard.data(forKey: AppPreference.selectedFolder.rawValue),
            let url = try? JSONDecoder().decode(URL.self, from: data) {
             for rootFolder in fileSystemModel.rootFolders {
