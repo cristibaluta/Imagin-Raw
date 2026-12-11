@@ -56,6 +56,12 @@ struct ReviewView: View {
             }
             .focusable()
             .focusEffectDisabled()
+            .onReceive(NotificationCenter.default.publisher(for: .controllerPan)) { note in
+                if viewModel.isZoomed, !isMinimapActive,
+                   let position = note.userInfo?["position"] as? CGPoint {
+                    panPosition = position
+                }
+            }
             .focused($isFocused)
             .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { _ in
                 viewModel.toggleZoom()

@@ -13,6 +13,12 @@ import CoreHaptics
 // This listens for game controllers added to your mac. You can subscribe to the buttons actions
 // This works only when the window is active
 
+extension Notification.Name {
+    /// Posted while a finger moves on the controller touchpad. userInfo["position"] is a CGPoint
+    /// normalized to 0...1 with the origin top-left, like the mouse position over a photo.
+    static let controllerPan = Notification.Name("ro.imagin.raw.controllerPan")
+}
+
 @MainActor
 final class GameControllerStore: ObservableObject {
 
@@ -40,6 +46,7 @@ final class GameControllerStore: ObservableObject {
             case menu
             case options
             case home
+            case touchpad
         }
     }
 
@@ -279,6 +286,42 @@ final class GameControllerStore: ObservableObject {
                 }
                 self?.emit(.options, pressed: pressed, controller: controller)
             }
+        }
+
+        configureTouchpad(of: gamepad, controller: controller)
+    }
+
+    /// DualShock 4 / DualSense touchpad: click toggles the zoom, the finger position pans.
+    private func configureTouchpad(of gamepad: GCExtendedGamepad, controller: GCController) {
+        var button: GCControllerButtonInput?
+        var primary: GCControllerDirectionPad?
+
+        if let ds4 = gamepad as? GCDualShockGamepad {
+            button = ds4.touchpadButton
+            primary = ds4.touchpadPrimary
+        } else if #available(iOS 14.5, macOS 11.3, tvOS 14.5, *), let ds5 = gamepad as? GCDualSenseGamepad {
+            button = ds5.touchpadButton
+            primary = ds5.touchpadPrimary
+        }
+
+        button?.pressedChangedHandler = { [weak self, weak controller] _, _, pressed in
+            guard let controller else {
+                return
+            }
+            self?.emit(.touchpad, pressed: pressed, controller: controller)
+        }
+
+        // The position is absolute (-1...1, y up) and reads (0, 0) when the finger is lifted,
+        // so that exact value is ignored. Converted to the same 0...1, top-left origin space
+        // as the mouse position used for panning.
+        primary?.valueChangedHandler = { _, x, y in
+            guard x != 0 || y != 0 else {
+                return
+            }
+            let position = CGPoint(x: CGFloat((x + 1) / 2), y: CGFloat((1 - y) / 2))
+            NotificationCenter.default.post(name: .controllerPan,
+                                            object: nil,
+                                            userInfo: ["position": position])
         }
     }
 

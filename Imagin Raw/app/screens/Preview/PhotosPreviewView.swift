@@ -67,6 +67,12 @@ struct PhotosPreviewView: View {
                 .onReceive(NotificationCenter.default.publisher(for: .toggleZoom)) { _ in
                     viewModel.toggleMultiZoom()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: .controllerPan)) { note in
+                    if viewModel.isMultiZoomed, !isMinimapActive,
+                       let position = note.userInfo?["position"] as? CGPoint {
+                        panPosition = position
+                    }
+                }
 
             // Exif bar
             bottomBar

@@ -260,6 +260,13 @@ class AppState: ObservableObject {
                 if reviewGroup == nil, !photos.isEmpty {
                     thumbsGridViewModel.buildReviewGroupItemFromPhotos(photos)
                 }
+            case .touchpad:
+                // Click on the touchpad: toggle the 100% zoom, like the Z key
+                if reviewGroup != nil {
+                    reviewViewModel.toggleZoom()
+                } else {
+                    NotificationCenter.default.post(name: .toggleZoom, object: nil)
+                }
             case .y where reviewGroup != nil:
                 reviewViewModel.approveTargets()
             case .a where reviewGroup != nil:
