@@ -16,10 +16,27 @@ class ReviewViewModel: ObservableObject {
         didSet {
             // The highlight follows the mouse, so the focused photo is always the one actions apply to.
             // Otherwise a stale hover would win over the arrow key navigation.
-            if let id = hoveredPhotoId, usesPhotoFocus, focusedId != id {
+            if let id = hoveredPhotoId, usesPhotoFocus, focusedId != id, mouseMovedSinceFocusChange {
                 focusedId = id
             }
         }
+    }
+
+    // Photos appearing under a still pointer (new page) also report a hover, which must not steal the focus.
+    // Only a pointer that actually moved since the last keyboard / page navigation moves the focus.
+    private var focusMouseAnchor = CGPoint.zero
+
+    private var mouseLocation: CGPoint {
+        #if os(macOS)
+        NSEvent.mouseLocation
+        #else
+        .zero
+        #endif
+    }
+
+    private var mouseMovedSinceFocusChange: Bool {
+        let p = mouseLocation
+        return abs(p.x - focusMouseAnchor.x) > 2 || abs(p.y - focusMouseAnchor.y) > 2
     }
     /// Page of the displayed photos when reviewing a page of the selection, nil otherwise
     @Published var pageInfo: PageInfo?
@@ -49,6 +66,7 @@ class ReviewViewModel: ObservableObject {
     }
 
     func setup(with reviewGroupItem: ReviewGroupItem) {
+        focusMouseAnchor = mouseLocation
         self.group = reviewGroupItem.group
         self.photos = reviewGroupItem.group.photos
         self.groupIndex = reviewGroupItem.index
@@ -329,6 +347,7 @@ class ReviewViewModel: ObservableObject {
     }
 
     private func step(_ direction: Int) {
+        focusMouseAnchor = mouseLocation
         guard usesPhotoFocus else {
             direction < 0 ? navigateLeft() : navigateRight()
             return
