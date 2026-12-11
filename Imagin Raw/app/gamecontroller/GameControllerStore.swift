@@ -389,13 +389,13 @@ extension GameControllerStore {
         }
     }
 
-    /// Sets the controller LED to the label color, white when there is no label.
+    /// Sets the controller LED to the label color, a dim white when there is no label.
     func setLabelColor(_ label: PhotoLabel) {
         guard let controller = controllers.first else {
             return
         }
         guard label != .noLabel else {
-            setLight(controller, red: 1, green: 1, blue: 1)
+            setLight(controller, red: 0.04, green: 0.04, blue: 0.04)
             return
         }
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 1, a: CGFloat = 1

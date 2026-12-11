@@ -276,7 +276,12 @@ class AppState: ObservableObject {
 
     private func updateControllerLight(selected: [PhotoItem], in all: [PhotoItem]) {
         let photo = selected.first.flatMap { s in all.first(where: { $0.id == s.id }) ?? s }
-        let label = PhotoLabel(rawValue: photo?.xmp?.label ?? "") ?? .noLabel
+        let label: PhotoLabel
+        if photo?.state == .rejected {
+            label = .rejected
+        } else {
+            label = PhotoLabel(rawValue: photo?.xmp?.label ?? "") ?? .noLabel
+        }
         gameControllerStore.setLabelColor(label)
     }
 
