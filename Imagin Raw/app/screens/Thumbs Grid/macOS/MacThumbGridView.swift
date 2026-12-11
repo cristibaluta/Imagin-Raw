@@ -77,6 +77,7 @@ struct MacThumbGridView: NSViewRepresentable {
         }
         if sizeChanged {
             buildCollectionView(in: scrollView, context: context)
+            keepSelectionCentered(in: coord)
         }
         if photosChanged {
             if !sizeChanged, let removal = removals(from: oldPhotos, to: photos) {
@@ -177,6 +178,30 @@ struct MacThumbGridView: NSViewRepresentable {
             DispatchQueue.main.async {
                 self.scrollToCenteredPhotoId = nil
             }
+        }
+    }
+
+    /// A new collection view starts at the top. After the grid type changes, bring the first selected
+    /// photo back into the middle of the screen.
+    private func keepSelectionCentered(in coord: MacThumbGridCoordinator) {
+        let selectedIds = Set(selectedPhotos.map(\.id))
+        var target: IndexPath?
+        outer: for (s, group) in photos.enumerated() {
+            for (i, photo) in group.photos.enumerated() where selectedIds.contains(photo.id) {
+                target = IndexPath(item: i, section: s)
+                break outer
+            }
+        }
+        guard let target else {
+            return
+        }
+        // The new layout is only valid after the view has been laid out
+        DispatchQueue.main.async { [weak collectionView = coord.collectionView] in
+            guard let collectionView else {
+                return
+            }
+            collectionView.layoutSubtreeIfNeeded()
+            collectionView.scrollToItems(at: [target], scrollPosition: .centeredVertically)
         }
     }
 
