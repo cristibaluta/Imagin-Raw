@@ -1,6 +1,15 @@
 {
-  "originHash" : "4ecea8d1a025170d30d6167c34c94373afc8e24995a7e2630a9bb2573ae9ebf1",
+  "originHash" : "1f01af3423abbedee719191c6a5ebc4f4d391700a55ca145cabb269a0dac0524",
   "pins" : [
+    {
+      "identity" : "libraw",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/cristibaluta/LibRaw",
+      "state" : {
+        "branch" : "SPM",
+        "revision" : "33110b1782da9f726dbfd61228c23fbf4acce56e"
+      }
+    },
     {
       "identity" : "rclog",
       "kind" : "remoteSourceControl",

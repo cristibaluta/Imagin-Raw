@@ -12,7 +12,7 @@ struct LibRawDecoder: RawDecoder {
     func decodeFullRes(at url: URL) -> IRImage? {
         let t0 = Date()
         let img = RawWrapper.shared().extractFullResolution(url.absoluteString)
-        RCLog("LibRaw decoded \(url.lastPathComponent) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  success=\(img != nil)")
+        RCLog("[LibRaw] full-res decoded \(url.lastPathComponent) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  success=\(img != nil)")
         return img
     }
 
@@ -22,10 +22,10 @@ struct LibRawDecoder: RawDecoder {
 
         // RAW: RawWrapper extracts embedded JPEG, then we apply orientation
         guard let data = RawWrapper.shared().extractEmbeddedJPEG(url.absoluteString) else {
-            RCLog("extractEmbeddedJPEG failed \(filename)")
+            RCLog("[LibRaw] extractEmbeddedJPEG failed \(filename)")
             return nil
         }
-        RCLog("extractEmbeddedJPEG \(filename) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s  bytes=\(data.count)")
+        RCLog("[LibRaw] extractEmbeddedJPEG \(filename) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s  bytes=\(data.count)")
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
@@ -69,7 +69,7 @@ struct LibRawDecoder: RawDecoder {
         guard let resized = ctx.makeImage() else {
             return nil
         }
-        RCLog("Resized to \(dstW)×\(dstH) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
+        RCLog("[LibRaw] Resized to \(dstW)×\(dstH) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
         return IRImage(cgImage: resized, size: IRSize(width: resized.width, height: resized.height))
     }
 

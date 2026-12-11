@@ -30,7 +30,7 @@ struct CoreGraphicsDecoder: RawDecoder {
         // dynamic range content — the regular ImageIO + CGContext path below flattens
         // everything to 8-bit sRGB, which would discard the gain map.
         if hasGainMap, let hdr = decodeGainMapImage(at: url, maxPixelSize: nil) {
-            RCLog("HDR gain map \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(hdr.width)×\(hdr.height)")
+            RCLog("[ImageIO] HDR gain map \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(hdr.width)×\(hdr.height)")
             return IRImage(cgImage: hdr, size: IRSize(width: hdr.width, height: hdr.height))
         }
 
@@ -46,7 +46,7 @@ struct CoreGraphicsDecoder: RawDecoder {
         ] as CFDictionary
         if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, fastOptions) {
             let n = normalizeToSRGB(cg)
-            RCLog("Embedded JPEG \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(n.width)×\(n.height)")
+            RCLog("[ImageIO] Embedded JPEG \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(n.width)×\(n.height)")
             return IRImage(cgImage: n, size: IRSize(width: n.width, height: n.height))
         }
 
@@ -57,11 +57,11 @@ struct CoreGraphicsDecoder: RawDecoder {
         ] as CFDictionary
         if let cg = CGImageSourceCreateImageAtIndex(src, 0, slowOptions) {
             let n = normalizeToSRGB(cg)
-            RCLog("Full demosaic \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(n.width)×\(n.height)")
+            RCLog("[ImageIO] Full demosaic \(filename) in \(String(format:"%.3f",-t0.timeIntervalSinceNow))s  \(n.width)×\(n.height)")
             return IRImage(cgImage: n, size: IRSize(width: n.width, height: n.height))
         }
 
-        RCLog("Decoder failed \(filename)")
+        RCLog("[ImageIO] Decoder failed \(filename)")
         return nil
     }
 
@@ -79,7 +79,7 @@ struct CoreGraphicsDecoder: RawDecoder {
         // so we must NOT run this through applyingOrientation(_:) below, which would
         // flatten the gain map away via a plain CGContext draw).
         if hasGainMap, let hdr = decodeGainMapImage(at: url, maxPixelSize: maxSize) {
-            RCLog("extractPreview (HDR) from \(url.lastPathComponent) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
+            RCLog("[ImageIO] extractPreview (HDR) from \(url.lastPathComponent) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
             return IRImage(cgImage: hdr, size: IRSize(width: hdr.width, height: hdr.height))
         }
 
@@ -107,7 +107,7 @@ struct CoreGraphicsDecoder: RawDecoder {
         guard let oriented = cg.applyingOrientation(exifOrientation) else {
             return nil
         }
-        RCLog("extractPreview from \(url.lastPathComponent) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
+        RCLog("[ImageIO] extractPreview from \(url.lastPathComponent) in \(String(format:"%.3f", -t0.timeIntervalSinceNow))s")
         return IRImage(cgImage: oriented, size: IRSize(width: oriented.width, height: oriented.height))
     }
 
@@ -240,14 +240,14 @@ struct CoreGraphicsDecoder: RawDecoder {
         let name = url.lastPathComponent
 
         if headroom <= 1.0, let sdr = decodeToSDR(at: url, maxPixelSize: maxPixelSize) {
-            RCLog("HDR file \(name): SDR display (headroom \(headroom)) -> ImageIO SDR, cs=\(sdr.colorSpace?.name as String? ?? "nil")")
+            RCLog("[ImageIO] HDR file \(name): SDR display (headroom \(headroom)) -> ImageIO SDR, cs=\(sdr.colorSpace?.name as String? ?? "nil")")
             return sdr
         }
         if let hdr = decodeWithImageIOHDR(at: url, maxPixelSize: maxPixelSize) {
-            RCLog("HDR file \(name): headroom \(headroom) -> ImageIO HDR, cs=\(hdr.colorSpace?.name as String? ?? "nil")")
+            RCLog("[ImageIO] HDR file \(name): headroom \(headroom) -> ImageIO HDR, cs=\(hdr.colorSpace?.name as String? ?? "nil")")
             return hdr
         }
-        RCLog("HDR file \(name): headroom \(headroom) -> CoreImage")
+        RCLog("[ImageIO] HDR file \(name): headroom \(headroom) -> CoreImage")
         return decodeWithCoreImage(at: url, maxPixelSize: maxPixelSize, headroom: headroom)
     }
 

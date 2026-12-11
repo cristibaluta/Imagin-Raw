@@ -109,14 +109,16 @@ struct DiskPhotoSource: PhotoSource {
     private func rawThumbnail(url: URL, targetSize: CGFloat) -> IRImage? {
         guard let data = RawWrapper.shared().extractEmbeddedJPEG(url.absoluteString),
               let img = IRImage(data: data) else {
+            RCLog("[LibRaw] thumbnail failed \(url.lastPathComponent), falling back to ImageIO")
             return nil
         }
+        RCLog("[LibRaw] thumbnail \(url.lastPathComponent)")
         return img.resized(maxSize: targetSize)
     }
 
     private func jpegThumbnail(url: URL, targetSize: CGFloat) -> IRImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            RCLog("Failed to create CGImageSource for \(url.lastPathComponent)")
+            RCLog("[ImageIO] Failed to create CGImageSource for \(url.lastPathComponent)")
             return nil
         }
 
@@ -155,6 +157,7 @@ struct DiskPhotoSource: PhotoSource {
             ? (thumbnail.applyingOrientation(orientation) ?? thumbnail)
             : thumbnail
         let img = IRImage(cgImage: oriented, size: IRSize(width: oriented.width, height: oriented.height))
+        RCLog("[ImageIO] thumbnail \(url.lastPathComponent)")
         return img
     }
 

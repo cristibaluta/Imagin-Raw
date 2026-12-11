@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		56470CAA2F651AF800D86EA6 /* RCPreferences in Frameworks */ = {isa = PBXBuildFile; productRef = 56470CA92F651AF800D86EA6 /* RCPreferences */; };
 		6D5B10BD2FCA18390001BC86 /* RCLog in Frameworks */ = {isa = PBXBuildFile; productRef = 6D5B10BC2FCA18390001BC86 /* RCLog */; };
+		6DF4B9F730CC64B70069747D /* LibRaw in Frameworks */ = {isa = PBXBuildFile; productRef = 6DF4B9F630CC64B70069747D /* LibRaw */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,9 +21,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				app/screens/Preview/PerspectiveCorrectionView.swift,
-				src/postprocessing/postprocessing_ph.cpp,
-				src/preprocessing/preprocessing_ph.cpp,
-				src/write/write_ph.cpp,
 			);
 			target = 56470BD32F65188700D86EA6 /* Imagin Raw */;
 		};
@@ -45,6 +43,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6D5B10BD2FCA18390001BC86 /* RCLog in Frameworks */,
+				6DF4B9F730CC64B70069747D /* LibRaw in Frameworks */,
 				56470CAA2F651AF800D86EA6 /* RCPreferences in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -90,6 +89,7 @@
 			packageProductDependencies = (
 				56470CA92F651AF800D86EA6 /* RCPreferences */,
 				6D5B10BC2FCA18390001BC86 /* RCLog */,
+				6DF4B9F630CC64B70069747D /* LibRaw */,
 			);
 			productName = "Imagin Raw";
 			productReference = 56470BD42F65188700D86EA6 /* Imagin Raw.app */;
@@ -122,6 +122,7 @@
 			packageReferences = (
 				56470CA82F651AF800D86EA6 /* XCRemoteSwiftPackageReference "RCPreferences" */,
 				6D5B10BB2FCA18390001BC86 /* XCRemoteSwiftPackageReference "RClog" */,
+				6DF4B9F530CC64B70069747D /* XCRemoteSwiftPackageReference "LibRaw" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 56470BD52F65188700D86EA6 /* Products */;
@@ -289,7 +290,6 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				HEADER_SEARCH_PATHS = "\"$(PROJECT_DIR)/Imagin Raw/libraw\"";
 				INFOPLIST_FILE = "Imagin-Raw-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Imagin Raw needs access to save photos to your Photos library.";
@@ -338,7 +338,6 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				HEADER_SEARCH_PATHS = "\"$(PROJECT_DIR)/Imagin Raw/libraw\"";
 				INFOPLIST_FILE = "Imagin-Raw-Info.plist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Imagin Raw needs access to save photos to your Photos library.";
@@ -412,6 +411,14 @@
 				kind = branch;
 			};
 		};
+		6DF4B9F530CC64B70069747D /* XCRemoteSwiftPackageReference "LibRaw" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/cristibaluta/LibRaw";
+			requirement = {
+				branch = SPM;
+				kind = branch;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -424,6 +431,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 6D5B10BB2FCA18390001BC86 /* XCRemoteSwiftPackageReference "RClog" */;
 			productName = RCLog;
+		};
+		6DF4B9F630CC64B70069747D /* LibRaw */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6DF4B9F530CC64B70069747D /* XCRemoteSwiftPackageReference "LibRaw" */;
+			productName = LibRaw;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

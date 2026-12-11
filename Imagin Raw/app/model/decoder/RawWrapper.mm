@@ -1,7 +1,7 @@
 
 #import "RawWrapper.h"
 #import "RawPhoto.h"
-#include "../libraw/libraw.h"
+#include <libraw/libraw.h>
 #import <ImageIO/ImageIO.h>
 #import <CoreGraphics/CoreGraphics.h>
 #if TARGET_OS_OSX
