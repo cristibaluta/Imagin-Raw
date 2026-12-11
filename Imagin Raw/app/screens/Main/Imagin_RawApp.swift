@@ -127,6 +127,13 @@ struct ImaginRawApp: App {
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1200, height: 800)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Imagin Raw") {
+                    AboutPanel.show()
+                }
+            }
+        }
 //        .commands {
 //            CommandGroup(after: .newItem) {
 //                Button("New Tab") {
