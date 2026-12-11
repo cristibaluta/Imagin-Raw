@@ -255,9 +255,13 @@ class AppState: ObservableObject {
                     thumbsGridViewModel.handleGameControllerButton(button)
                 }
             case .rightShoulder:
-                // Space: open the review
+                // Space: toggle the review
+                if reviewGroup != nil {
+                    reviewGroup = nil
+                    return
+                }
                 let photos = thumbsGridViewModel.selectedPhotos
-                if reviewGroup == nil, !photos.isEmpty {
+                if !photos.isEmpty {
                     thumbsGridViewModel.buildReviewGroupItemFromPhotos(photos)
                 }
             case .touchpad:

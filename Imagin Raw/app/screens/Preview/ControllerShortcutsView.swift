@@ -66,11 +66,11 @@ struct ControllerShortcutsView: View {
                     points: [ref(247, 373), ref(462, 373)])
 
             // Right side callouts
-            callout("Open review", side: .right,
+            callout("Toggle review mode", side: .right,
                     points: [ref(1455, 195), ref(1215, 195), ref(1195, 215)])
             callout("Approve", side: .right, color: .green,
                     points: [ref(1455, 290), ref(1200, 290), ref(1192, 296)])
-            callout("Quick copy to", side: .right,
+            callout(PhotoCopySheetModel.quickCopyTitle("Copy to"), side: .right,
                     points: [ref(1455, 480), ref(1258, 480), ref(1165, 371), ref(1125, 371)])
             callout("Reject", side: .right, color: .red,
                     points: [ref(1455, 576), ref(1270, 576), ref(1182, 478)])
@@ -137,7 +137,7 @@ struct ControllerShortcutsView: View {
                          color: Color = .accentColor,
                          points: [CGPoint]) -> some View {
         let start = points[0]
-        let labelWidth: CGFloat = 130
+        let labelWidth: CGFloat = 170
         let gap: CGFloat = 8
         let labelCenterX = side == .left ? start.x - gap - labelWidth / 2 : start.x + gap + labelWidth / 2
 
