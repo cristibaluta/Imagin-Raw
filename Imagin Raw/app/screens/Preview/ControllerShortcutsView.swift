@@ -70,7 +70,7 @@ struct ControllerShortcutsView: View {
                     points: [ref(1455, 195), ref(1215, 195), ref(1195, 215)])
             callout("Approve", side: .right, color: .green,
                     points: [ref(1455, 290), ref(1200, 290), ref(1192, 296)])
-            callout(PhotoCopySheetModel.quickCopyTitle("Copy to"), side: .right,
+            callout(PhotoCopySheetModel.quickCopyTitle("Quick Copy to"), side: .right,
                     points: [ref(1455, 480), ref(1258, 480), ref(1165, 371), ref(1125, 371)])
             callout("Reject", side: .right, color: .red,
                     points: [ref(1455, 576), ref(1270, 576), ref(1182, 478)])

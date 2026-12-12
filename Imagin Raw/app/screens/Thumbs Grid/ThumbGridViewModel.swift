@@ -895,6 +895,11 @@ class ThumbGridViewModel: ObservableObject {
     }
 
     func quickCopy(photos: [PhotoItem]) {
+        // First quick copy in this session: ask for confirmation through the Copy To sheet
+        guard PhotoCopySheetModel.sessionQuickCopyDestination != nil else {
+            copyJob = PhotoCopySheetModel(photos: photos)
+            return
+        }
         copyJob = PhotoCopySheetModel(photos: photos, isCopying: true)
         Task(priority: .userInitiated) {
             guard let copyJob else {

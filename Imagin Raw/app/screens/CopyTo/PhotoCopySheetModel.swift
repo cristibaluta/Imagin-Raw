@@ -65,10 +65,12 @@ class PhotoCopySheetModel: ObservableObject, Identifiable, @unchecked Sendable {
         }
     }
 
-    /// "Copy to .../Parent/Folder" when a destination is already set, "Quick Copy to ..." otherwise.
-    static func quickCopyTitle(_ base: String = "Copy to") -> String {
-        let saved = appPrefs.string(.copyToLastDestinationURL)
-        guard !saved.isEmpty, let url = URL(string: saved), url.isFileURL else {
+    /// Destination confirmed through the "Copy to..." sheet during this app session.
+    nonisolated(unsafe) static var sessionQuickCopyDestination: URL?
+
+    /// "Quick Copy to .../Parent/Folder" once a destination was confirmed this session, "Quick Copy to ..." otherwise.
+    static func quickCopyTitle(_ base: String = "Quick Copy to") -> String {
+        guard let url = sessionQuickCopyDestination else {
             return base + " ..."
         }
         let lastTwo = url.standardizedFileURL.pathComponents
@@ -310,6 +312,10 @@ class PhotoCopySheetModel: ObservableObject, Identifiable, @unchecked Sendable {
                 }
                 break
             }
+        }
+
+        if copyError == nil && !isCancelled {
+            Self.sessionQuickCopyDestination = destinationURL
         }
     }
 

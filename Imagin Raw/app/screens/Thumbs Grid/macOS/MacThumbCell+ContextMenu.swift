@@ -160,7 +160,7 @@ extension MacThumbCell {
         let quickCopy = NSMenuItem(title: PhotoCopySheetModel.quickCopyTitle(), action: #selector(handleQuickCopy), keyEquivalent: "c")
         quickCopy.keyEquivalentModifierMask = [.option]
         menu.addItem(quickCopy)
-        let copy = NSMenuItem(title: "Copy...", action: #selector(handleCopyTo), keyEquivalent: "")
+        let copy = NSMenuItem(title: "Copy to...", action: #selector(handleCopyTo), keyEquivalent: "")
         menu.addItem(copy)
         let rename = NSMenuItem(title: "Rename...", action: #selector(handleRenameTo), keyEquivalent: "")
         menu.addItem(rename)
