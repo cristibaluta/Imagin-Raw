@@ -235,6 +235,20 @@ struct CoreGraphicsDecoder: RawDecoder {
         #endif
     }
 
+    /// Headroom the display can show *right now*. Content brighter than this is hard-clipped to white
+    /// by the compositor, so HDR content must be tone-mapped to it, not to the panel's theoretical
+    /// maximum (`displayHeadroom`, e.g. 16 on XDR panels, which is rarely reachable).
+    /// The OS only ramps the current value up once EDR content is on screen, so a reading of 1.0
+    /// means "not ramped yet" and we fall back to a conservative 4x instead of dropping to SDR.
+    private func targetHeadroom(potential: CGFloat) -> CGFloat {
+        #if os(macOS)
+        let current = NSScreen.main?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0
+        #else
+        let current = UIScreen.main.currentEDRHeadroom
+        #endif
+        return current > 1.0 ? min(current, potential) : min(potential, 4.0)
+    }
+
     private func decodeGainMapImage(at url: URL, maxPixelSize: CGFloat?) -> CGImage? {
         let headroom = displayHeadroom
         let name = url.lastPathComponent
@@ -245,10 +259,33 @@ struct CoreGraphicsDecoder: RawDecoder {
         }
         if let hdr = decodeWithImageIOHDR(at: url, maxPixelSize: maxPixelSize) {
             RCLog("[ImageIO] HDR file \(name): headroom \(headroom) -> ImageIO HDR, cs=\(hdr.colorSpace?.name as String? ?? "nil")")
-            return hdr
+            return toneMapIfNeeded(hdr, headroom: targetHeadroom(potential: headroom)) ?? hdr
         }
         RCLog("[ImageIO] HDR file \(name): headroom \(headroom) -> CoreImage")
-        return decodeWithCoreImage(at: url, maxPixelSize: maxPixelSize, headroom: headroom)
+        return decodeWithCoreImage(at: url, maxPixelSize: maxPixelSize, headroom: targetHeadroom(potential: headroom))
+    }
+
+    /// ImageIO's HDR decode applies the gain map at full strength (content headroom is often 4-8x).
+    /// If that exceeds what the display can show, everything above the display's headroom is
+    /// hard-clipped to white, which looks burned. Tone-map down to the display headroom instead.
+    private func toneMapIfNeeded(_ cg: CGImage, headroom: CGFloat) -> CGImage? {
+        guard #available(macOS 15.0, iOS 18.0, *) else {
+            return nil
+        }
+        let ci = CIImage(cgImage: cg)
+        RCLog("[ImageIO] HDR decoded: contentHeadroom=\(ci.contentHeadroom) displayHeadroom=\(headroom) cs=\(cg.colorSpace?.name as String? ?? "nil") bpc=\(cg.bitsPerComponent)")
+        guard ci.contentHeadroom > Float(headroom) else {
+            return nil
+        }
+        let mapped = ci.applyingFilter("CIToneMapHeadroom", parameters: [
+            "inputSourceHeadroom": ci.contentHeadroom,
+            "inputTargetHeadroom": headroom
+        ])
+        guard let cs = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3) else {
+            return nil
+        }
+        let context = CIContext(options: [.workingColorSpace: cs, .workingFormat: CIFormat.RGBAh.rawValue])
+        return context.createCGImage(mapped, from: mapped.extent, format: .RGBAh, colorSpace: cs)
     }
 
     /// SDR rendition: base image for gain-map files, tone-mapped for PQ/HLG. macOS 15+/iOS 18+.
@@ -269,11 +306,14 @@ struct CoreGraphicsDecoder: RawDecoder {
 
     /// Gain-map files only (JPEG/JXL/HEIC): ImageIO applies the gain map itself.
     private func decodeWithImageIOHDR(at url: URL, maxPixelSize: CGFloat?) -> CGImage? {
+        // No aux-data requirement: ImageIO also handles PQ/HLG sources (HDR.md §3, option A) and
+        // normalises them the same way as gain-map files. CoreImage stays as the fallback only.
         guard #available(macOS 15.0, iOS 18.0, *),
-              let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              CGImageSourceCopyAuxiliaryDataInfoAtIndex(src, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil
-                || CGImageSourceCopyAuxiliaryDataInfoAtIndex(src, 0, kCGImageAuxiliaryDataTypeISOGainMap) != nil else {
+              let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
+        }
+        if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+            RCLog("[ImageIO] HDR source \(url.lastPathComponent): type=\(CGImageSourceGetType(src) as String? ?? "?") profile=\(props[kCGImagePropertyProfileName] as? String ?? "?") hdrGainMap=\(CGImageSourceCopyAuxiliaryDataInfoAtIndex(src, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil) isoGainMap=\(CGImageSourceCopyAuxiliaryDataInfoAtIndex(src, 0, kCGImageAuxiliaryDataTypeISOGainMap) != nil)")
         }
         let options: [CFString: Any] = [
             kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR,

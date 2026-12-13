@@ -20,6 +20,12 @@ final class MacZoomImageView: NSView {
         didSet {
             if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                 pixelSize = CGSize(width: cg.width, height: cg.height)
+                // A layer is SDR by default: anything above 1.0 is hard-clipped ("burned").
+                // HDR decodes are 16-bit float extended-range, so opt the layer in to EDR
+                // and give it a float backing store.
+                let isFloat = cg.bitsPerComponent > 8 || cg.bitmapInfo.contains(.floatComponents)
+                contentLayer.wantsExtendedDynamicRangeContent = isFloat
+                contentLayer.contentsFormat = isFloat ? .RGBA16Float : .RGBA8Uint
                 contentLayer.contents = cg
             } else {
                 pixelSize = .zero
