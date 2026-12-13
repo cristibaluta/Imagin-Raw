@@ -274,13 +274,21 @@ struct CoreGraphicsDecoder: RawDecoder {
         }
         let ci = CIImage(cgImage: cg)
         RCLog("[ImageIO] HDR decoded: contentHeadroom=\(ci.contentHeadroom) displayHeadroom=\(headroom) cs=\(cg.colorSpace?.name as String? ?? "nil") bpc=\(cg.bitsPerComponent)")
-        guard ci.contentHeadroom > Float(headroom) else {
+        let needsToneMap = ci.contentHeadroom > Float(headroom)
+        // Already float / extended-range (gain-map decodes): nothing to do unless we must tone-map.
+        // Integer PQ/HLG-tagged images (JXL 16-bit, AVIF 10-bit) are NOT reliably shown as HDR when
+        // handed to the view as-is, so those are always re-rendered into linear extended float.
+        let isExtendedFloat = cg.bitmapInfo.contains(.floatComponents)
+            || (cg.colorSpace.map { CGColorSpaceUsesExtendedRange($0) } ?? false)
+        guard needsToneMap || !isExtendedFloat else {
             return nil
         }
-        let mapped = ci.applyingFilter("CIToneMapHeadroom", parameters: [
-            "inputSourceHeadroom": ci.contentHeadroom,
-            "inputTargetHeadroom": headroom
-        ])
+        let mapped = needsToneMap
+            ? ci.applyingFilter("CIToneMapHeadroom", parameters: [
+                "inputSourceHeadroom": ci.contentHeadroom,
+                "inputTargetHeadroom": headroom
+            ])
+            : ci
         guard let cs = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3) else {
             return nil
         }
