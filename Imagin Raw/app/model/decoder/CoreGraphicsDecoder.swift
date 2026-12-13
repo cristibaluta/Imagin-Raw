@@ -246,8 +246,16 @@ struct CoreGraphicsDecoder: RawDecoder {
         #else
         let current = UIScreen.main.currentEDRHeadroom
         #endif
-        return current > 1.0 ? min(current, potential) : min(potential, 4.0)
+        let available = current > 1.0 ? min(current, potential) : min(potential, Self.fallbackHeadroom)
+        return min(available, Self.maxTargetHeadroom)
     }
+
+    /// Used when the OS reports no EDR headroom yet (see above).
+    private static let fallbackHeadroom: CGFloat = 4.0
+    /// Upper bound for the tone-mapping target. A bright display can report 8-16x of headroom, but
+    /// mapping content up to all of it makes highlights glare and still clips on the brightest
+    /// areas. Lower = dimmer / more compressed highlights, higher = punchier. Tune to taste.
+    private static let maxTargetHeadroom: CGFloat = 4.0
 
     private func decodeGainMapImage(at url: URL, maxPixelSize: CGFloat?) -> CGImage? {
         let headroom = displayHeadroom
