@@ -25,6 +25,8 @@ struct MacFitGridView: NSViewRepresentable {
     var isPanLocked: Bool = false
     /// Photo highlighted with a blue border and an always visible info bar.
     var focusedPhotoId: UUID?
+    /// Changing this value makes every cell reload its image (e.g. after the HDR switch).
+    var reloadToken: Int = 0
     var onPanChanged: ((CGPoint) -> Void)?
     var onViewportChanged: ((CGSize) -> Void)?
     var onHoverChanged: ((PhotoItem?) -> Void)?
@@ -78,6 +80,8 @@ struct MacFitGridView: NSViewRepresentable {
         }
         let idsChanged = coord.photos.map(\.id) != photos.map(\.id)
         let metricsChanged = layout.spacing != spacing || layout.padding != padding
+        let reloadChanged = coord.reloadToken != reloadToken
+        coord.reloadToken = reloadToken
         let zoomChanged = coord.isZoomed != isZoomed || coord.fullResImages.count != fullResImages.count
 
         coord.photos = photos
@@ -96,11 +100,13 @@ struct MacFitGridView: NSViewRepresentable {
         layout.spacing = spacing
         layout.padding = padding
 
-        if idsChanged {
+        if idsChanged || reloadChanged {
             onHoverChanged?(nil)
             layout.aspects = photos.map(\.fitAspectRatio)
             cv.reloadData()
-            cv.scroll(.zero)
+            if idsChanged {
+                cv.scroll(.zero)
+            }
         } else {
             coord.refreshPhotos()
             if metricsChanged {

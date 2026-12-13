@@ -13,6 +13,10 @@ class PreviewViewModel: ObservableObject {
     @Published private(set) var isLoadingFullRes = false
     @Published private(set) var alignToTopLeft: Bool = appPrefs.bool(.alignToTopLeft)
     @Published private(set) var exifIsExpanded: Bool = appPrefs.bool(.exifExpanded)
+    /// Session-only HDR switch (mirrors `HDRSettings`, never persisted).
+    @Published private(set) var hdrEnabled: Bool = HDRSettings.shared.isEnabled
+    /// Bumped when the HDR switch changes so the photo grid reloads its cells.
+    @Published private(set) var imageReloadToken = 0
     @Published var showVideoEditor: Bool = false
     @Published var showPDFEditor: Bool = false
     @Published var exportJob: ExportJPEGJob? = nil
@@ -171,6 +175,29 @@ class PreviewViewModel: ObservableObject {
                 }
             }
             isLoadingMultiFullRes = false
+        }
+    }
+
+    /// Turns HDR on/off for all photos until the app quits, and reloads what is on screen.
+    func toggleHDR() {
+        let enabled = !HDRSettings.shared.isEnabled
+        HDRSettings.shared.isEnabled = enabled
+        hdrEnabled = enabled
+        imageReloadToken += 1
+
+        // Drop full-res images decoded with the previous setting
+        multiFullResTask?.cancel()
+        multiFullRes = [:]
+        isLoadingMultiFullRes = false
+        let wasZoomed = fullResImage != nil || isLoadingFullRes
+        exitZoom()
+
+        guard let photos, !photos.isEmpty else {
+            return
+        }
+        loadPhotos(photos)
+        if wasZoomed && photos.count == 1 {
+            loadFullResolution()
         }
     }
 

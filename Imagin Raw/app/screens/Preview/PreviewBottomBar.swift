@@ -45,11 +45,19 @@ struct PreviewBottomBar: View {
 
                 HStack(spacing: 0) {
                     if viewModel.photos?.count == 1 {
+                        if hasHDRPhotos {
+                            separator
+                            hdrButton
+                        }
                         separator
                         zoomButton
                         separator
                         exportButton
                     } else if (viewModel.photos?.count ?? 0) > 1 {
+                        if hasHDRPhotos {
+                            separator
+                            hdrButton
+                        }
                         separator
                         zoomButton
                     }
@@ -65,6 +73,25 @@ struct PreviewBottomBar: View {
         Rectangle()
             .fill(Color.secondary.opacity(0.25))
             .frame(width: 1, height: 14)
+    }
+
+    /// The HDR switch is only relevant when at least one displayed photo has HDR data.
+    private var hasHDRPhotos: Bool {
+        viewModel.photos?.contains(where: { $0.hasGainMap }) ?? false
+    }
+
+    @ViewBuilder
+    private var hdrButton: some View {
+        Button(action: {
+            viewModel.toggleHDR()
+        }) {
+            Text(viewModel.hdrEnabled ? "HDR: ON" : "HDR: OFF")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundColor(viewModel.hdrEnabled ? .accentColor : .secondary)
+                .padding(.horizontal, 10)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help("Show HDR photos in HDR or SDR (applies to all photos until the app quits)")
     }
 
     @ViewBuilder

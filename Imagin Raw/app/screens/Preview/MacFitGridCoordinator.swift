@@ -13,6 +13,7 @@ final class MacFitGridCoordinator: NSObject, NSCollectionViewDataSource {
     /// Photo highlighted with the focus border, nil when there is none
     var focusedPhotoId: UUID?
     var cacheManager: PhotoCacheManager?
+    var reloadToken = 0
     weak var collectionView: NSCollectionView?
     weak var layout: MacFitGridLayout?
     // Accessed from the nonisolated deinit only to remove the observer

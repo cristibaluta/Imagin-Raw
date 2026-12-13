@@ -47,6 +47,7 @@ struct PhotosPreviewView: View {
                            fullResImages: viewModel.multiFullRes,
                            panPosition: panPosition,
                            isPanLocked: isMinimapActive,
+                           reloadToken: viewModel.imageReloadToken,
                            onPanChanged: { panPosition = $0 },
                            onViewportChanged: { if viewport != $0 { viewport = $0 } },
                            onHoverChanged: { viewModel.hoveredPhoto = $0 },

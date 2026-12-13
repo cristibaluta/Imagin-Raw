@@ -56,6 +56,12 @@ struct HDRImageDecoder {
         let headroom = displayHeadroom
         let name = url.lastPathComponent
 
+        // HDR switched off for this session: always show the SDR rendition.
+        if !HDRSettings.shared.isEnabled, let sdr = decodeToSDR(at: url, maxPixelSize: maxPixelSize) {
+            RCLog("[ImageIO] HDR file \(name): HDR disabled -> ImageIO SDR")
+            return sdr
+        }
+
         if headroom <= 1.0, let sdr = decodeToSDR(at: url, maxPixelSize: maxPixelSize) {
             RCLog("[ImageIO] HDR file \(name): SDR display (headroom \(headroom)) -> ImageIO SDR, cs=\(sdr.colorSpace?.name as String? ?? "nil")")
             return sdr
