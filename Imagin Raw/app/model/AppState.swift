@@ -125,6 +125,7 @@ class AppState: ObservableObject {
                         return
                     }
                     self.previewViewModel.loadPhotos(photos)
+                    self.previewViewModel.prefetchNeighbours(of: photos, in: self.thumbsGridViewModel.filteredAndSortedPhotos)
                     self.previewViewModel.pageInfo = self.thumbsGridViewModel.currentPageInfo
                     // Paging while reviewing: show the new page in the review
                     if let rg = self.reviewGroup, rg.isPageReview, !photos.isEmpty,

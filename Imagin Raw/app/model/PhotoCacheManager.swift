@@ -7,6 +7,7 @@
 
 import Foundation
 import CryptoKit
+import ImageIO
 #if os(macOS)
 import AppKit
 #else
@@ -30,6 +31,121 @@ private actor MemoryCache {
 
     func purge() {
         cache.removeAllObjects()
+    }
+}
+
+/// Where a returned image came from, used for logging.
+enum ImageOrigin: String, Sendable {
+    case precached = "PRECACHED (decoded in memory by prefetch)"
+    case decodedMemory = "decoded memory cache"
+    case encodedMemory = "encoded memory cache (JPEG decoded now)"
+    case disk = "disk cache (JPEG decoded now)"
+    case generated = "generated from original"
+    case generatedHDR = "generated from original (HDR)"
+    case failed = "failed"
+}
+
+struct ImageLoadResult: Sendable {
+    let image: IRImage?
+    let origin: ImageOrigin
+    /// The request joined a load that was already in progress (started by a prefetch or another request)
+    var joinedInFlight = false
+    var joinedPrefetch = false
+    /// Time spent inside the cache manager, in milliseconds
+    var durationMs: Double = 0
+}
+
+/// Decoded, display-ready images with least-recently-used eviction (NSCache evicts in an
+/// unpredictable order and was dropping the photos we had just prefetched).
+/// Kept small: it holds the photo on screen and its prefetched neighbours.
+private actor DecodedImageCache {
+    private struct Entry {
+        let image: IRImage
+        let cost: Int
+        var isPrefetched: Bool
+    }
+
+    private let countLimit: Int
+    private let totalCostLimit: Int
+    private var entries: [String: Entry] = [:]
+    /// Keys from least to most recently used
+    private var usageOrder: [String] = []
+    private var totalCost = 0
+
+    init(countLimit: Int, totalCostLimit: Int) {
+        self.countLimit = countLimit
+        self.totalCostLimit = totalCostLimit
+    }
+
+    /// Returns the image and whether it was put there by a prefetch and not yet used by a display request.
+    func image(for key: String, consumingPrefetch: Bool) -> (image: IRImage, wasPrefetched: Bool)? {
+        guard var entry = entries[key] else {
+            return nil
+        }
+        let wasPrefetched = entry.isPrefetched
+        if consumingPrefetch && wasPrefetched {
+            entry.isPrefetched = false
+            entries[key] = entry
+        }
+        markUsed(key)
+        return (entry.image, wasPrefetched)
+    }
+
+    func setImage(_ image: IRImage, cost: Int, isPrefetched: Bool, for key: String) {
+        removeImage(for: key)
+        entries[key] = Entry(image: image, cost: cost, isPrefetched: isPrefetched)
+        usageOrder.append(key)
+        totalCost += cost
+        // Evict the least recently used, but always keep the newest one
+        while usageOrder.count > 1 && (usageOrder.count > countLimit || totalCost > totalCostLimit) {
+            let oldest = usageOrder.removeFirst()
+            if let evicted = entries.removeValue(forKey: oldest) {
+                totalCost -= evicted.cost
+            }
+        }
+    }
+
+    func removeImage(for key: String) {
+        guard let entry = entries.removeValue(forKey: key) else {
+            return
+        }
+        totalCost -= entry.cost
+        usageOrder.removeAll { $0 == key }
+    }
+
+    func purge() {
+        entries.removeAll()
+        usageOrder.removeAll()
+        totalCost = 0
+    }
+
+    private func markUsed(_ key: String) {
+        if let index = usageOrder.firstIndex(of: key) {
+            usageOrder.remove(at: index)
+        }
+        usageOrder.append(key)
+    }
+}
+
+/// Loads in progress, keyed by photo, so a prefetch and a display request for the same
+/// photo share one decode instead of decoding it twice.
+private actor InFlightLoads {
+    private var tasks: [String: (task: Task<ImageLoadResult, Never>, isPrefetch: Bool)] = [:]
+
+    func task(for key: String,
+              isPrefetch: Bool,
+              orCreate make: @Sendable () -> Task<ImageLoadResult, Never>)
+    -> (task: Task<ImageLoadResult, Never>, joined: Bool, joinedPrefetch: Bool) {
+        if let existing = tasks[key] {
+            return (existing.task, true, existing.isPrefetch)
+        }
+        let task = make()
+        tasks[key] = (task, isPrefetch)
+        return (task, false, false)
+    }
+
+    func remove(_ key: String) {
+        tasks.removeValue(forKey: key)
     }
 }
 
@@ -99,6 +215,26 @@ enum ThumbSize: Int {
         }
     }
 
+    /// Max number of decoded images kept in memory (0 = disabled)
+    var decodedCountLimit: Int {
+        switch self {
+            case .s256: return 0 // The grid has its own prefetching; encoded data is enough
+            case .s1024: return 16
+            case .large: return 10 // HDR previews are ~50MB each (half-float RGBA), the cost limit applies first
+            case .full: return 2
+        }
+    }
+
+    /// Max bytes of decoded images kept in memory
+    var decodedCostLimit: Int {
+        switch self {
+            case .s256: return 0
+            case .s1024: return 256 * 1024 * 1024
+            case .large: return 512 * 1024 * 1024
+            case .full: return 768 * 1024 * 1024
+        }
+    }
+
     var inMemoryLimit: Int {
         switch self {
             case .s256: return 3000
@@ -124,6 +260,8 @@ private func screenHeightInPixels() -> CGFloat {
 
 final class PhotoCacheManager: Sendable {
     private let memoryCache: MemoryCache
+    private let decodedCache: DecodedImageCache?
+    private let inFlight = InFlightLoads()
     private let accessLogs = AccessLogs() // The access date of each folder. Older accesses are evicted first
 
     private let cacheDirectory: URL
@@ -140,6 +278,9 @@ final class PhotoCacheManager: Sendable {
                 targetSize = CGFloat(thumbSize.rawValue)
         }
         memoryCache = MemoryCache(cacheLimit: thumbSize.inMemoryLimit)
+        decodedCache = thumbSize.decodedCountLimit > 0
+            ? DecodedImageCache(countLimit: thumbSize.decodedCountLimit, totalCostLimit: thumbSize.decodedCostLimit)
+            : nil
         let cachesDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         let dirName = thumbSize == .large ? "large_\(Int(targetSize))" : "\(thumbSize.rawValue)"
         cacheDirectory = cachesDir.appendingPathComponent("ro.imagin.raw/\(dirName)")
@@ -150,64 +291,181 @@ final class PhotoCacheManager: Sendable {
     }
 
     func getImage(for photo: PhotoItem) async -> IRImage? {
+        await getImageWithInfo(for: photo).image
+    }
+
+    /// Same as `getImage` but also reports where the image came from and how long it took.
+    func getImageWithInfo(for photo: PhotoItem, isPrefetch: Bool = false) async -> ImageLoadResult {
+        let start = CFAbsoluteTimeGetCurrent()
+        // Gain map (HDR) images can't go through the JPEG memory/disk caches (re-encoding drops the
+        // HDR data), but the decoded image itself keeps it, so they use the decoded cache only.
+        // The key includes the HDR switch so toggling it doesn't return images decoded the other way.
+        let isHDR = photo.hasGainMap && thumbSize != .s256
+        let key = isHDR ? "hdr\(HDRSettings.shared.isEnabled ? 1 : 0):\(photo.path)" : photo.path
+
+        // 1. Decoded, display-ready image (current photo or a prefetched neighbour)
+        if let decodedCache, let hit = await decodedCache.image(for: key, consumingPrefetch: !isPrefetch) {
+            return ImageLoadResult(image: hit.image,
+                                   origin: hit.wasPrefetched && !isPrefetch ? .precached : .decodedMemory,
+                                   durationMs: Self.elapsedMs(since: start))
+        }
+
+        // 2. Load it, sharing the work with any load already in progress for this photo
+        let entry = await inFlight.task(for: key, isPrefetch: isPrefetch) {
+            Task { [self] in
+                let result = await self.loadImage(for: photo, key: key, isHDR: isHDR, isPrefetch: isPrefetch)
+                await self.inFlight.remove(key)
+                return result
+            }
+        }
+        var result = await entry.task.value
+        result.joinedInFlight = entry.joined
+        result.joinedPrefetch = entry.joinedPrefetch
+        result.durationMs = Self.elapsedMs(since: start)
+        return result
+    }
+
+    /// Loads the photos ahead of time so they are ready in memory when displayed.
+    /// Runs sequentially in the given order and stops as soon as the calling task is cancelled.
+    func prefetch(_ photos: [PhotoItem]) async {
+        for photo in photos {
+            guard !Task.isCancelled else {
+                RCLog("⏩ [Prefetch] cancelled")
+                return
+            }
+            let result = await getImageWithInfo(for: photo, isPrefetch: true)
+            RCLog("⏩ [Prefetch] \(photo.url.lastPathComponent): \(result.origin.rawValue), \(Self.format(result.durationMs))\(result.joinedInFlight ? " (joined in-flight load)" : "")")
+        }
+    }
+
+    private func loadImage(for photo: PhotoItem, key: String, isHDR: Bool, isPrefetch: Bool) async -> ImageLoadResult {
         let source = photo.makeSource()
 
-        // Gain map (HDR) images must bypass the memory/disk cache entirely — caching
-        // converts images to a baseline 8-bit JPEG via bitmapRepresentation(), which
-        // permanently discards the extended dynamic range / gain map data. Decode fresh
-        // every time instead so the HDR boost is preserved when displayed.
-        // Thumbnails (.s256) are SDR and may be cached; only preview/full-res keep HDR.
-        if photo.hasGainMap && thumbSize != .s256 {
+        if isHDR {
+            let image: IRImage?
             switch thumbSize {
                 case .s256:
-                    return await source.loadThumbnail(targetSize: targetSize)
+                    image = await source.loadThumbnail(targetSize: targetSize)
                 case .s1024, .large:
-                    return await source.loadPreview(targetSize: targetSize)
+                    image = await source.loadPreview(targetSize: targetSize)
                 case .full:
-                    return source.loadFullRes()
+                    image = source.loadFullRes()
             }
+            guard let image else {
+                return ImageLoadResult(image: nil, origin: .failed)
+            }
+            await storeDecoded(image, for: key, isPrefetch: isPrefetch)
+            return ImageLoadResult(image: image, origin: .generatedHDR)
         }
 
-        // 1. Search for the image in the memory
+        let data: Data
+        let origin: ImageOrigin
+
         if let memoryData = await memoryCache.getImageData(for: photo.path) {
-            return IRImage(data: memoryData)
-        }
-
-        // 2. Search for the image on disk cache
-        if source is DiskPhotoSource, thumbSize.cacheLimit > 0 {
-            if let diskData = loadFromDisk(for: photo.url) {
-                await memoryCache.setImageData(diskData, for: photo.path)
-                return IRImage(data: diskData)
+            // 1. Encoded image in memory
+            data = memoryData
+            origin = .encodedMemory
+        } else if source is DiskPhotoSource, thumbSize.cacheLimit > 0, let diskData = loadFromDisk(for: photo.url) {
+            // 2. Encoded image in the disk cache
+            await memoryCache.setImageData(diskData, for: photo.path)
+            data = diskData
+            origin = .disk
+        } else {
+            // 3. Generate the image
+            let image: IRImage?
+            switch thumbSize {
+                case .s256:
+                    image = await source.loadThumbnail(targetSize: targetSize)
+                case .s1024, .large:
+                    image = await source.loadPreview(targetSize: targetSize)
+                case .full:
+                    image = source.loadFullRes()
             }
+            guard let image else {
+                return ImageLoadResult(image: nil, origin: .failed)
+            }
+            guard let jpegData = image.bitmapRepresentation() else {
+                // Encoding not available (iOS): keep the generated image as is
+                await storeDecoded(image, for: key, isPrefetch: isPrefetch)
+                return ImageLoadResult(image: image, origin: .generated)
+            }
+            // 4. Save it to disk (file-based sources only) and memory
+            if source is DiskPhotoSource, thumbSize.cacheLimit > 0 {
+                saveToDisk(jpegData, for: photo.url)
+            }
+            await memoryCache.setImageData(jpegData, for: photo.path)
+            data = jpegData
+            origin = .generated
         }
 
-        // 3. Generate the thumbnail
-        let image: IRImage?
-        switch thumbSize {
-            case .s256:
-                image = await source.loadThumbnail(targetSize: targetSize)
-            case .s1024, .large:
-                image = await source.loadPreview(targetSize: targetSize)
-            case .full:
-                image = source.loadFullRes()
+        guard let image = Self.decodeImage(from: data) else {
+            return ImageLoadResult(image: nil, origin: .failed)
         }
-        guard let image, let jpegData = image.bitmapRepresentation() else {
-            return nil
-        }
-        // Only save to disk for file-based sources
-        if source is DiskPhotoSource, thumbSize.cacheLimit > 0 {
-            saveToDisk(jpegData, for: photo.url)
-        }
+        await storeDecoded(image, for: key, isPrefetch: isPrefetch)
+        return ImageLoadResult(image: image, origin: origin)
+    }
 
-        // 4. Save the thumbnail to disk and memory
-        await memoryCache.setImageData(jpegData, for: photo.path)
+    private func storeDecoded(_ image: IRImage, for key: String, isPrefetch: Bool) async {
+        guard let decodedCache else {
+            return
+        }
+        await decodedCache.setImage(image, cost: Self.estimatedByteCost(of: image), isPrefetched: isPrefetch, for: key)
+    }
 
-        return IRImage(data: jpegData)
+    private static func elapsedMs(since start: CFAbsoluteTime) -> Double {
+        (CFAbsoluteTimeGetCurrent() - start) * 1000
+    }
+
+    static func format(_ ms: Double) -> String {
+        String(format: "%.0f ms", ms)
+    }
+
+    /// Decodes the JPEG data into a bitmap right away (instead of lazily at first draw),
+    /// so displaying the image doesn't stall the main thread.
+    private static func decodeImage(from data: Data) -> IRImage? {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, options) else {
+            return IRImage(data: data)
+        }
+        #if os(macOS)
+        // Same point size NSImage(data:) would use (pixels scaled by the DPI)
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let dpiWidth = (properties?[kCGImagePropertyDPIWidth] as? Double) ?? 72
+        let dpiHeight = (properties?[kCGImagePropertyDPIHeight] as? Double) ?? 72
+        let size = NSSize(width: Double(cgImage.width) * 72 / (dpiWidth > 0 ? dpiWidth : 72),
+                          height: Double(cgImage.height) * 72 / (dpiHeight > 0 ? dpiHeight : 72))
+        return IRImage(cgImage: cgImage, size: size)
+        #else
+        return IRImage(cgImage: cgImage)
+        #endif
+    }
+
+    private static func estimatedByteCost(of image: IRImage) -> Int {
+        #if os(macOS)
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            return cgImage.bytesPerRow * cgImage.height
+        }
+        return Int(image.size.width * image.size.height * 4)
+        #else
+        if let cgImage = image.cgImage {
+            return cgImage.bytesPerRow * cgImage.height
+        }
+        return Int(image.size.width * image.scale * image.size.height * image.scale * 4)
+        #endif
     }
 
     func deleteThumbnail(for photo: PhotoItem) {
         let cacheUrl = cachedPhotoUrl(for: photo.url)
         try? FileManager.default.removeItem(at: cacheUrl)
+        if let decodedCache {
+            let path = photo.path
+            Task {
+                await decodedCache.removeImage(for: path)
+                await decodedCache.removeImage(for: "hdr0:\(path)")
+                await decodedCache.removeImage(for: "hdr1:\(path)")
+            }
+        }
     }
 
     func purgeCache(folderURL: URL) async {
@@ -217,6 +475,7 @@ final class PhotoCacheManager: Sendable {
         try? FileManager.default.removeItem(at: cachedFolderUrl)
         // 2. delete memory cache
         await memoryCache.purge()
+        await decodedCache?.purge()
         // 3. delete access logs date
         var snapshot = await accessLogs.getSnapshot()
         snapshot.removeValue(forKey: cacheSubdirName)
