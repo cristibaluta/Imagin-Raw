@@ -46,6 +46,8 @@ final class FileSystemModel: ObservableObject {
     /// Fires with the batch of XMP/ACR sidecar URLs that changed inside the current folder.
     /// A subject (not @Published) so repeated changes to the same sidecar are always delivered.
     let photoMetadataDidChangeSubject = PassthroughSubject<[URL], Never>()
+    /// Asks the sidebar to expand the folder with this URL (and all its ancestors).
+    let expandFolderSubject = PassthroughSubject<URL, Never>()
 
     enum SidebarSortOption: String, CaseIterable {
         case name = "name"
@@ -213,6 +215,57 @@ final class FileSystemModel: ObservableObject {
         let isUnderRoot = rootFolders.contains { url.path.hasPrefix($0.url.path + "/") }
         guard isUnderRoot, FileManager.default.fileExists(atPath: url.path) else { return nil }
         return FolderItem(url: url)
+    }
+
+    /// Direct, non-hidden subfolders of `url`, sorted like the sidebar. Reads from disk.
+    func subfolderURLs(of url: URL) -> [URL] {
+        guard !url.isPhotoKitAlbum, !url.isPhotoLibraryRoot else {
+            return []
+        }
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        let items = (try? FileManager.default.contentsOfDirectory(at: url,
+                                                                  includingPropertiesForKeys: keys,
+                                                                  options: [.skipsHiddenFiles])) ?? []
+        return items
+            .filter { item in
+                guard let values = try? item.resourceValues(forKeys: Set(keys)),
+                      values.isDirectory == true,
+                      values.isPackage != true else {
+                    return false
+                }
+                return !item.lastPathComponent.hasSuffix(".photoslibrary")
+            }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// Selects a direct subfolder of the currently selected folder and asks the sidebar to
+    /// expand the current folder so the new selection is visible.
+    func openSubfolder(_ url: URL) {
+        guard let parent = selectedFolder else {
+            return
+        }
+        // Make sure the parent's children are loaded in the tree ([] = expandable but not loaded yet)
+        if let parentNode = findFolderNodeByPath(parent.url.path, in: rootFolders),
+           parentNode.children?.isEmpty == true {
+            loadChildrenOnDemand(for: parentNode)
+        }
+        expandFolderSubject.send(parent.url)
+
+        if let child = findFolderNodeByPath(url.path, in: rootFolders) ?? findOrBuildFolder(for: url) {
+            selectedFolder = child
+        }
+    }
+
+    private func findFolderNodeByPath(_ path: String, in folders: [FolderItem]) -> FolderItem? {
+        for folder in folders {
+            if folder.url.path == path {
+                return folder
+            }
+            if let children = folder.children, let found = findFolderNodeByPath(path, in: children) {
+                return found
+            }
+        }
+        return nil
     }
 
     func loadChildrenOnDemand(for folder: FolderItem) {

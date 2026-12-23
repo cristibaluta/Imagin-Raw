@@ -67,6 +67,31 @@ struct FoldersListView: View {
         .onChange(of: fileSystemModel.selectedFolder) { _, newValue in
             saveSelectedFolder(newValue)
         }
+        .onReceive(fileSystemModel.expandFolderSubject) { url in
+            expandFolder(at: url)
+        }
+    }
+
+    /// Expands the folder with this URL and all its ancestors in the tree.
+    private func expandFolder(at url: URL) {
+        guard let chain = folderChain(to: url.path, in: fileSystemModel.rootFolders) else {
+            return
+        }
+        expandedFolders.formUnion(chain.map(\.url))
+        saveExpandedState()
+    }
+
+    /// Nodes from a root folder down to the folder with `path` (inclusive), or nil if not in the tree.
+    private func folderChain(to path: String, in folders: [FolderItem]) -> [FolderItem]? {
+        for folder in folders {
+            if folder.url.path == path {
+                return [folder]
+            }
+            if let children = folder.children, let chain = folderChain(to: path, in: children) {
+                return [folder] + chain
+            }
+        }
+        return nil
     }
 
     private var sourcesFolders: [FolderItem] {

@@ -70,7 +70,7 @@ struct ThumbGridView: View {
             if viewModel.filteredAndSortedPhotos.isEmpty {
                 // No photos found
                 HStack(spacing: 0) {
-                    EmptyStateView(viewModel: viewModel)
+                    EmptyStateView(viewModel: viewModel, fileSystemModel: appState.fileSystemModel)
                         .padding(20)
                     Rectangle()
                         .fill(Color.secondary.opacity(0.25))
