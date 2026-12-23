@@ -331,7 +331,10 @@ final class PhotoCacheManager: Sendable {
     /// Returns the image only if it can be had without generating it from the original:
     /// the decoded memory cache, a load already in progress (awaited), and optionally the
     /// encoded memory/disk caches. Returns nil otherwise, without starting any work.
-    func readyImageWithInfo(for photo: PhotoItem, includeEncodedCaches: Bool) async -> ImageLoadResult? {
+    /// - Parameter waitForInFlight: when false, a load in progress is not awaited (returns nil instead)
+    func readyImageWithInfo(for photo: PhotoItem,
+                            includeEncodedCaches: Bool,
+                            waitForInFlight: Bool = true) async -> ImageLoadResult? {
         let start = CFAbsoluteTimeGetCurrent()
         let (key, isHDR) = cacheKey(for: photo)
 
@@ -341,6 +344,9 @@ final class PhotoCacheManager: Sendable {
                                    durationMs: Self.elapsedMs(since: start))
         }
         if let existing = await inFlight.existingTask(for: key) {
+            guard waitForInFlight else {
+                return nil
+            }
             var result = await existing.task.value
             result.joinedInFlight = true
             result.joinedPrefetch = existing.isPrefetch

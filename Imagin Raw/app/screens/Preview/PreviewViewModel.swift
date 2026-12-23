@@ -78,16 +78,17 @@ class PreviewViewModel: ObservableObject {
     private var isRapidNavigation = false
 
     /// Selections closer than this are treated as continuous navigation (key held down)
-    private static let rapidNavigationInterval: CFAbsoluteTime = 0.25
-    /// How long the selection must stay still before decoding during continuous navigation:
-    /// a bit more than the key repeat interval, so a held key never triggers a decode.
-    private static var settleDelay: CFAbsoluteTime {
-        #if os(macOS)
-        return min(max(NSEvent.keyRepeatInterval, 0.03), 0.2) + 0.04
-        #else
-        return 0.12
-        #endif
-    }
+    private static let rapidNavigationInterval: CFAbsoluteTime = 0.35
+
+    /// Photo that should be on screen (latest single selection), and when it was selected
+    private var wantedPhoto: PhotoItem?
+    private var wantedSelectionTime: CFAbsoluteTime = 0
+    /// Whether `wantedPhoto`'s preview is displayed (not just its thumbnail placeholder)
+    private var isWantedDisplayed = false
+    /// At most one preview generated for display at a time. It is never cancelled: when it
+    /// finishes and the selection has moved on, the latest selection is generated next. So holding
+    /// an arrow key shows previews as fast as they can be decoded, without piling up work.
+    private var displayDecodeTask: Task<Void, Never>?
 
     /// Loop draining `prefetchQueue`, one photo at a time, in parallel with the displayed photo
     private var prefetchWorker: Task<Void, Never>?
@@ -117,6 +118,8 @@ class PreviewViewModel: ObservableObject {
         }
         self.photos = photos
         loadingTask?.cancel()
+        wantedPhoto = nil
+        isWantedDisplayed = false
 
         // Multiple photos are loaded by the grid cells themselves
         guard photos.count <= 1 else {
@@ -132,68 +135,92 @@ class PreviewViewModel: ObservableObject {
 
         let selectionTime = CFAbsoluteTimeGetCurrent()
         // Selections this close together mean continuous navigation (e.g. an arrow key held down)
-        let isRapid = selectionTime - lastSelectionTime < Self.rapidNavigationInterval
+        isRapidNavigation = selectionTime - lastSelectionTime < Self.rapidNavigationInterval
         lastSelectionTime = selectionTime
-        isRapidNavigation = isRapid
         guard let photo = photos.first else {
             return
         }
+        wantedPhoto = photo
+        wantedSelectionTime = selectionTime
         let previews = previewsCacheManager
         let thumbs = thumbnailsCacheManager
-        let settleDelay = Self.settleDelay
 
         loadingTask = Task(priority: .userInitiated) { [weak self] in
-            // 1. Ready without decoding the original: prefetched, decoded, in progress or in the JPEG caches
-            if let ready = await previews.readyImageWithInfo(for: photo, includeEncodedCaches: true) {
-                guard let self, !Task.isCancelled else {
-                    Self.logCancelled(photo, selectionTime: selectionTime)
-                    return
-                }
-                self.show(ready, for: photo, selectionTime: selectionTime)
-                if isRapid {
-                    // Prefetch only once the navigation stops
-                    try? await Task.sleep(nanoseconds: UInt64(settleDelay * 1_000_000_000))
-                    guard !Task.isCancelled else {
-                        return
-                    }
-                    self.startPendingPrefetch()
-                }
-                return
-            }
-
-            // 2. Placeholder: the grid thumbnail, until the preview is ready
-            if let thumbs, let thumb = await thumbs.readyImageWithInfo(for: photo, includeEncodedCaches: true)?.image {
-                guard let self, !Task.isCancelled else {
-                    Self.logCancelled(photo, selectionTime: selectionTime)
-                    return
-                }
-                self.images = [thumb]
-                RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): thumbnail placeholder after \(Self.elapsedMs(since: selectionTime))")
-            }
-
-            // 3. While the selection moves fast, don't decode the photos the user is only passing through
-            if isRapid {
-                try? await Task.sleep(nanoseconds: UInt64(settleDelay * 1_000_000_000))
-                guard !Task.isCancelled else {
-                    RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): skipped, passing through (continuous navigation)")
-                    return
-                }
-            }
-            self?.startPendingPrefetch()
-
-            // 4. Generate from the original
-            let result = await previews.getImageWithInfo(for: photo)
-            guard let self, !Task.isCancelled else {
+            // Ready preview, or the grid thumbnail as placeholder: looked up off the main thread
+            // in a single pass, so only one main thread hop is needed (it's busy while navigating)
+            let quick = await Self.quickImage(for: photo, previews: previews, thumbs: thumbs)
+            guard let self, !Task.isCancelled, self.wantedPhoto?.id == photo.id else {
                 Self.logCancelled(photo, selectionTime: selectionTime)
                 return
             }
-            self.show(result, for: photo, selectionTime: selectionTime)
+            switch quick {
+            case .preview(let ready):
+                self.show(ready, for: photo, selectionTime: selectionTime)
+                self.startPendingPrefetch()
+                return
+            case .thumbnail(let thumb):
+                self.images = [thumb]
+                RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): thumbnail placeholder after \(Self.elapsedMs(since: selectionTime))")
+            case .none:
+                break
+            }
+            self.startDisplayDecodeIfIdle()
+        }
+    }
+
+    private enum QuickImage: Sendable {
+        case preview(ImageLoadResult)
+        case thumbnail(IRImage)
+        case none
+    }
+
+    /// Runs off the main thread. Doesn't wait for a preview being generated (the display decode
+    /// joins it), so the thumbnail placeholder shows right away.
+    nonisolated private static func quickImage(for photo: PhotoItem,
+                                               previews: PhotoCacheManager,
+                                               thumbs: PhotoCacheManager?) async -> QuickImage {
+        if let ready = await previews.readyImageWithInfo(for: photo, includeEncodedCaches: true, waitForInFlight: false) {
+            return .preview(ready)
+        }
+        if let thumbs, let thumb = await thumbs.readyImageWithInfo(for: photo, includeEncodedCaches: true)?.image {
+            return .thumbnail(thumb)
+        }
+        return .none
+    }
+
+    /// Generates the preview of the latest selection, unless a generation is already running
+    /// (then the latest selection is picked up when it finishes).
+    private func startDisplayDecodeIfIdle() {
+        guard displayDecodeTask == nil, let photo = wantedPhoto, !isWantedDisplayed else {
+            return
+        }
+        let selectionTime = wantedSelectionTime
+        let previews = previewsCacheManager
+        displayDecodeTask = Task(priority: .userInitiated) { [weak self] in
+            let result = await previews.getImageWithInfo(for: photo)
+            guard let self else {
+                return
+            }
+            self.displayDecodeTask = nil
+            if self.wantedPhoto?.id == photo.id {
+                if !self.isWantedDisplayed {
+                    self.show(result, for: photo, selectionTime: selectionTime)
+                }
+                self.startPendingPrefetch()
+            } else {
+                // Cached for later; move on to the current selection
+                RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): generated after the selection moved on (\(Self.elapsedMs(since: selectionTime)))")
+                self.startDisplayDecodeIfIdle()
+            }
         }
     }
 
     private func show(_ result: ImageLoadResult, for photo: PhotoItem, selectionTime: CFAbsoluteTime) {
         images = result.image.map { [$0] }
         isLoading = false
+        if wantedPhoto?.id == photo.id {
+            isWantedDisplayed = true
+        }
 
         let stateSetMs = Self.elapsedMs(since: selectionTime)
         var details = "source: \(result.origin.rawValue), cache manager: \(PhotoCacheManager.format(result.durationMs))"
@@ -238,7 +265,7 @@ class PreviewViewModel: ObservableObject {
             .filter { !$0.isVideo }
 
         if isRapidNavigation {
-            // Stop queuing work; the loading task starts the prefetch once the selection settles
+            // Stop queuing work; it starts once the selected photo is displayed
             prefetchQueue = []
         } else {
             startPendingPrefetch()
@@ -420,6 +447,8 @@ class PreviewViewModel: ObservableObject {
         photos = nil
         loadingTask?.cancel()
         loadingTask = nil
+        wantedPhoto = nil
+        isWantedDisplayed = false
         prefetchQueue = []
         pendingPrefetchQueue = []
         lastPrefetchIndex = nil

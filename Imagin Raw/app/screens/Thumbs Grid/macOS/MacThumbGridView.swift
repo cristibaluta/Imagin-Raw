@@ -60,6 +60,7 @@ struct MacThumbGridView: NSViewRepresentable {
             && coord.photos.flatMap(\.photos) != photos.flatMap(\.photos)
 
         let oldPhotos = coord.photos
+        let oldSelectedIDs = Set(coord.selectedPhotos.map(\.id))
 
         coord.delegate = delegate
         coord.photos = photos
@@ -96,24 +97,27 @@ struct MacThumbGridView: NSViewRepresentable {
             }
         }
         if selectedPhotosChanged || photosContentChanged {
-//            let latestMap  = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, $0) })
-//            let oldPhotoMap = Dictionary(uniqueKeysWithValues: coord.photos.map { ($0.id, $0) })
+            // Only touch the cells that changed: reconfiguring every visible cell (context menu,
+            // layout...) on each selection change made keyboard navigation slow on the main thread.
+            let newSelectedIDs = Set(selectedPhotos.map(\.id))
+            let latestById: [UUID: PhotoItem]? = photosContentChanged
+                ? Dictionary(photos.flatMap(\.photos).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                : nil
 
-            collectionView.visibleItems().forEach { item in
-                guard let thumbItem = item as? MacThumbCell,
-                      let url = thumbItem.currentPhoto?.url,
-                      let photo = self.photos.flatMap(\.photos).first(where: { $0.url == url }) else {
-                    return
+            for item in collectionView.visibleItems() {
+                guard let cell = item as? MacThumbCell, let current = cell.currentPhoto else {
+                    continue
                 }
-                let isSelected = selectedPhotos.contains(photo)
-                print(">>>>>>>> refreshing cell \(url.lastPathComponent) isSelected: \(isSelected) state: \(photo.state)")
-                // TODO: update only the cells that updated
-                thumbItem.configure(with: photo,
-                                    colorScheme: colorScheme,
-                                    isSelected: isSelected,
-                                    itemSize: itemSize,
-                                    delegate: delegate)
-                thumbItem.updateSelection(isSelected: isSelected)
+                let isSelected = newSelectedIDs.contains(current.id)
+                if let latest = latestById?[current.id], latest != current {
+                    cell.configure(with: latest,
+                                   colorScheme: colorScheme,
+                                   isSelected: isSelected,
+                                   itemSize: itemSize,
+                                   delegate: delegate)
+                } else if isSelected != oldSelectedIDs.contains(current.id) {
+                    cell.updateSelection(isSelected: isSelected)
+                }
             }
         }
 
