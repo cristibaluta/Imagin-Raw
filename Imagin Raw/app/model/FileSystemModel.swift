@@ -35,7 +35,6 @@ final class FileSystemModel: ObservableObject {
             print(">>>>>. selectedFolder: \(String(describing: selectedFolder))")
         }
     }
-    @Published var photoMetadataDidChangeURL: URL?
     @Published var sidebarSortOption: SidebarSortOption = {
         let saved = appPrefs.string(.sidebarSortOption)
         return SidebarSortOption(rawValue: saved) ?? .name
@@ -44,6 +43,9 @@ final class FileSystemModel: ObservableObject {
     let folderContentDidChangeSubject = PassthroughSubject<URL, Never>()
     /// Fires with the batch of file URLs that were added, removed, or renamed inside the current folder.
     let photoFileDidChangeSubject = PassthroughSubject<[URL], Never>()
+    /// Fires with the batch of XMP/ACR sidecar URLs that changed inside the current folder.
+    /// A subject (not @Published) so repeated changes to the same sidecar are always delivered.
+    let photoMetadataDidChangeSubject = PassthroughSubject<[URL], Never>()
 
     enum SidebarSortOption: String, CaseIterable {
         case name = "name"
@@ -611,11 +613,50 @@ extension FileSystemModel: FileSystemMonitorDelegate {
         }
     }
 
-    func photoMetadataDidChange(forPhotoAt url: URL) {
-        guard let selectedFolder, url.path.hasPrefix(selectedFolder.url.path) else {
+    func photoMetadataDidChange(forSidecarsAt urls: [URL]) {
+        guard let selectedFolder else {
             return
         }
-        photoMetadataDidChangeURL = url
+        let folderPath = selectedFolder.url.path
+        let sidecars = urls.filter { $0.path.hasPrefix(folderPath + "/") }
+        guard !sidecars.isEmpty else {
+            return
+        }
+        photoMetadataDidChangeSubject.send(sidecars)
+    }
+
+    func folderNeedsRescan(at urls: [URL]) {
+        guard !isInCopyMode else {
+            RCLog("Ignore rescan event in copy mode")
+            return
+        }
+        RCLog("🔁 FSEvents requested rescan: \(urls.map(\.path))")
+
+        for url in urls {
+            if pathKind(for: url) == .directory {
+                reloadFolderNode(at: url, in: &rootFolders)
+            } else {
+                refreshFolderTree(for: url)
+            }
+        }
+
+        guard let selectedFolder else {
+            return
+        }
+        let selectedPath = selectedFolder.url.path
+        let affectsSelected = urls.contains { url in
+            url.path == selectedPath
+                || selectedPath.hasPrefix(url.path + "/")   // an ancestor was rescanned
+                || url.path.hasPrefix(selectedPath + "/")   // a descendant was rescanned
+        }
+        guard affectsSelected else {
+            return
+        }
+        if pathKind(for: selectedFolder.url) == .directory {
+            folderContentDidChangeSubject.send(selectedFolder.url)
+        } else {
+            self.selectedFolder = nil
+        }
     }
 
     // Rules for refreshing:

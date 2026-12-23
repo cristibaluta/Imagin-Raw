@@ -144,8 +144,8 @@ struct ThumbGridView: View {
                 }
             }
         }
-        .onChange(of: appState.fileSystemModel.photoMetadataDidChangeURL) { _, url in
-            if let url {
+        .onReceive(appState.fileSystemModel.photoMetadataDidChangeSubject) { urls in
+            for url in urls {
                 viewModel.reloadMetadata(forSidecar: url)
             }
         }
