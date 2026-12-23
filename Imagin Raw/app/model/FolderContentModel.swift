@@ -143,8 +143,12 @@ final class FolderContentModel: ObservableObject {
     }
 
     /// Surgically adds, removes, or reloads the batch of photos identified by their file URLs,
-    /// without re-scanning the whole folder. filterAndSortPhotos() is called once by the caller after this returns.
-    func applyFileSystemChanges(at urls: [URL]) {
+    /// without re-scanning the whole folder. Removals are applied synchronously; additions and
+    /// modifications load EXIF asynchronously. `completion` is called on the main actor once
+    /// every change has been written to `photos` (the caller should filter/sort then).
+    func applyFileSystemChanges(at urls: [URL], completion: @escaping @MainActor () -> Void) {
+        let group = PendingWorkGroup(completion: completion)
+
         for url in urls {
             guard FileManager.default.fileExists(atPath: url.path) else {
                 // File gone — remove it
@@ -154,12 +158,16 @@ final class FolderContentModel: ObservableObject {
             guard FilesExtensions.isImageFile(url) || FilesExtensions.isMovieFile(url) else {
                 continue
             }
-            if let idx = photos.wrappedValue.firstIndex(where: { $0.url == url }) {
+            group.startOne()
+            if let photo = photos.wrappedValue.first(where: { $0.url == url }) {
                 // File already known - reload its exif
-                let photo = photos.wrappedValue[idx]
                 let op = LoadExifOperation(photo: photo, forceReloadExif: true) { [weak self] updated in
                     Task { @MainActor in
-                        self?.photos.wrappedValue[idx] = updated
+                        // Look up by id: the index may have changed while EXIF was loading
+                        if let self, let idx = self.photos.wrappedValue.firstIndex(where: { $0.id == updated.id }) {
+                            self.photos.wrappedValue[idx] = updated
+                        }
+                        group.finishOne()
                     }
                 }
                 exifQueue.addOperation(op)
@@ -186,17 +194,26 @@ final class FolderContentModel: ObservableObject {
                 // Load the exif for the new photo
                 let op = LoadExifOperation(photo: newPhoto, forceReloadExif: true) { [weak self] updatedPhoto in
                     Task { @MainActor [weak self] in
-                        // Insert the new photo with exif in the list
-                        self?.photos.wrappedValue.append(updatedPhoto)
+                        if let self {
+                            // The same file may have been reported again while EXIF was loading
+                            if let idx = self.photos.wrappedValue.firstIndex(where: { $0.url == updatedPhoto.url }) {
+                                self.photos.wrappedValue[idx] = updatedPhoto
+                            } else if FileManager.default.fileExists(atPath: updatedPhoto.url.path) {
+                                // Skip if the file was removed while EXIF was loading
+                                self.photos.wrappedValue.append(updatedPhoto)
+                            }
+                        }
+                        group.finishOne()
                     }
                 }
                 exifQueue.addOperation(op)
             }
         }
+        group.finishScheduling()
     }
 
     func applyFileSystemChange(at url: URL) {
-        applyFileSystemChanges(at: [url])
+        applyFileSystemChanges(at: [url]) {}
     }
 
     private func loadLocalExifs() {
@@ -252,5 +269,38 @@ final class FolderContentModel: ObservableObject {
             }
         }
         exifQueue.addOperation(op)
+    }
+}
+
+/// Counts asynchronous work items and calls `completion` once all of them have finished
+/// (or right after scheduling if there was nothing to wait for).
+@MainActor
+private final class PendingWorkGroup {
+    private var pending = 0
+    private var isSchedulingDone = false
+    private var completion: (@MainActor () -> Void)?
+
+    init(completion: @escaping @MainActor () -> Void) {
+        self.completion = completion
+    }
+
+    func startOne() {
+        pending += 1
+    }
+
+    func finishOne() {
+        pending -= 1
+        callCompletionIfDone()
+    }
+
+    func finishScheduling() {
+        isSchedulingDone = true
+        callCompletionIfDone()
+    }
+
+    private func callCompletionIfDone() {
+        guard isSchedulingDone, pending == 0, let completion else { return }
+        self.completion = nil
+        completion()
     }
 }

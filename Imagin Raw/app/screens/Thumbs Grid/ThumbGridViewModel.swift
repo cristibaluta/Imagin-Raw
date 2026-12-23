@@ -343,7 +343,17 @@ class ThumbGridViewModel: ObservableObject {
                 selectedPhotos.removeAll(where: { $0.id == photo.id })
             }
         }
-        photosModel?.applyFileSystemChanges(at: urls)
+        // Removals are applied immediately; refresh now so they disappear without waiting.
+        guard let photosModel else {
+            return
+        }
+        let model = photosModel
+        model.applyFileSystemChanges(at: urls) { [weak self] in
+            // Additions/modifications are applied after their EXIF loads asynchronously.
+            // Ignore if the user switched folders in the meantime.
+            guard let self, self.photosModel === model else { return }
+            self.filterAndSortPhotos()
+        }
         filterAndSortPhotos()
     }
 

@@ -78,14 +78,15 @@ final class PhotosModel: ObservableObject {
         }
     }
 
-    func applyFileSystemChanges(at urls: [URL]) {
+    func applyFileSystemChanges(at urls: [URL], completion: @escaping @MainActor () -> Void) {
         guard !folder.url.isPhotoKitAlbum, !folder.url.isPhotoLibraryRoot else {
+            completion()
             return
         }
-        folderModel.applyFileSystemChanges(at: urls)
+        folderModel.applyFileSystemChanges(at: urls, completion: completion)
     }
 
     func applyFileSystemChange(at url: URL) {
-        applyFileSystemChanges(at: [url])
+        applyFileSystemChanges(at: [url]) {}
     }
 }
