@@ -58,7 +58,8 @@ class AppState: ObservableObject {
                                                  duplicatesFinderModel: duplicatesFinderModel,
                                                  externalAppManager: externalAppManager)
         previewViewModel = PreviewViewModel(previewsCacheManager: previewsCacheManager,
-                                            fullResCacheManager: fullResCacheManager)
+                                            fullResCacheManager: fullResCacheManager,
+                                            thumbnailsCacheManager: thumbnailsCacheManager)
         reviewViewModel = ReviewViewModel(previewsCacheManager: previewsCacheManager,
                                           fullResCacheManager: fullResCacheManager)
 

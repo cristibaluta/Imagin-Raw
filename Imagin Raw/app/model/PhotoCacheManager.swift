@@ -144,6 +144,10 @@ private actor InFlightLoads {
         return (task, false, false)
     }
 
+    func existingTask(for key: String) -> (task: Task<ImageLoadResult, Never>, isPrefetch: Bool)? {
+        tasks[key]
+    }
+
     func remove(_ key: String) {
         tasks.removeValue(forKey: key)
     }
@@ -300,8 +304,7 @@ final class PhotoCacheManager: Sendable {
         // Gain map (HDR) images can't go through the JPEG memory/disk caches (re-encoding drops the
         // HDR data), but the decoded image itself keeps it, so they use the decoded cache only.
         // The key includes the HDR switch so toggling it doesn't return images decoded the other way.
-        let isHDR = photo.hasGainMap && thumbSize != .s256
-        let key = isHDR ? "hdr\(HDRSettings.shared.isEnabled ? 1 : 0):\(photo.path)" : photo.path
+        let (key, isHDR) = cacheKey(for: photo)
 
         // 1. Decoded, display-ready image (current photo or a prefetched neighbour)
         if let decodedCache, let hit = await decodedCache.image(for: key, consumingPrefetch: !isPrefetch) {
@@ -323,6 +326,55 @@ final class PhotoCacheManager: Sendable {
         result.joinedPrefetch = entry.joinedPrefetch
         result.durationMs = Self.elapsedMs(since: start)
         return result
+    }
+
+    /// Returns the image only if it can be had without generating it from the original:
+    /// the decoded memory cache, a load already in progress (awaited), and optionally the
+    /// encoded memory/disk caches. Returns nil otherwise, without starting any work.
+    func readyImageWithInfo(for photo: PhotoItem, includeEncodedCaches: Bool) async -> ImageLoadResult? {
+        let start = CFAbsoluteTimeGetCurrent()
+        let (key, isHDR) = cacheKey(for: photo)
+
+        if let decodedCache, let hit = await decodedCache.image(for: key, consumingPrefetch: true) {
+            return ImageLoadResult(image: hit.image,
+                                   origin: hit.wasPrefetched ? .precached : .decodedMemory,
+                                   durationMs: Self.elapsedMs(since: start))
+        }
+        if let existing = await inFlight.existingTask(for: key) {
+            var result = await existing.task.value
+            result.joinedInFlight = true
+            result.joinedPrefetch = existing.isPrefetch
+            result.durationMs = Self.elapsedMs(since: start)
+            return result
+        }
+        guard includeEncodedCaches, !isHDR else {
+            return nil
+        }
+        let data: Data
+        let origin: ImageOrigin
+        if let memoryData = await memoryCache.getImageData(for: photo.path) {
+            data = memoryData
+            origin = .encodedMemory
+        } else if photo.makeSource() is DiskPhotoSource, thumbSize.cacheLimit > 0, let diskData = loadFromDisk(for: photo.url) {
+            await memoryCache.setImageData(diskData, for: photo.path)
+            data = diskData
+            origin = .disk
+        } else {
+            return nil
+        }
+        guard let image = Self.decodeImage(from: data) else {
+            return nil
+        }
+        await storeDecoded(image, for: key, isPrefetch: false)
+        return ImageLoadResult(image: image, origin: origin, durationMs: Self.elapsedMs(since: start))
+    }
+
+    /// Cache key of a photo. HDR (gain map) images include the HDR switch so toggling it
+    /// doesn't return images decoded the other way.
+    private func cacheKey(for photo: PhotoItem) -> (key: String, isHDR: Bool) {
+        let isHDR = photo.hasGainMap && thumbSize != .s256
+        let key = isHDR ? "hdr\(HDRSettings.shared.isEnabled ? 1 : 0):\(photo.path)" : photo.path
+        return (key, isHDR)
     }
 
     /// Loads the photos ahead of time so they are ready in memory when displayed.

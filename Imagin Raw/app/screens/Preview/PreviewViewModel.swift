@@ -72,6 +72,23 @@ class PreviewViewModel: ObservableObject {
     /// Photos still to prefetch, in priority order. Replaced (not cancelled) on every selection
     /// change, so a decode in progress keeps going while the user navigates quickly.
     private var prefetchQueue: [PhotoItem] = []
+    /// Neighbours of the latest selection, moved to `prefetchQueue` once the navigation settles
+    private var pendingPrefetchQueue: [PhotoItem] = []
+    private var lastSelectionTime: CFAbsoluteTime = 0
+    private var isRapidNavigation = false
+
+    /// Selections closer than this are treated as continuous navigation (key held down)
+    private static let rapidNavigationInterval: CFAbsoluteTime = 0.25
+    /// How long the selection must stay still before decoding during continuous navigation:
+    /// a bit more than the key repeat interval, so a held key never triggers a decode.
+    private static var settleDelay: CFAbsoluteTime {
+        #if os(macOS)
+        return min(max(NSEvent.keyRepeatInterval, 0.03), 0.2) + 0.04
+        #else
+        return 0.12
+        #endif
+    }
+
     /// Loop draining `prefetchQueue`, one photo at a time, in parallel with the displayed photo
     private var prefetchWorker: Task<Void, Never>?
     /// Index of the previously displayed photo, used to detect the navigation direction
@@ -81,9 +98,15 @@ class PreviewViewModel: ObservableObject {
     private let prefetchAhead = 3
     private let prefetchBehind = 1
 
-    init(previewsCacheManager: PhotoCacheManager, fullResCacheManager: PhotoCacheManager) {
+    /// Grid thumbnails, shown as a placeholder while the preview loads
+    private let thumbnailsCacheManager: PhotoCacheManager?
+
+    init(previewsCacheManager: PhotoCacheManager,
+         fullResCacheManager: PhotoCacheManager,
+         thumbnailsCacheManager: PhotoCacheManager? = nil) {
         self.previewsCacheManager = previewsCacheManager
         self.fullResCacheManager = fullResCacheManager
+        self.thumbnailsCacheManager = thumbnailsCacheManager
     }
 
     func loadPhotos(_ photos: [PhotoItem]) {
@@ -108,55 +131,98 @@ class PreviewViewModel: ObservableObject {
         isLoading = true
 
         let selectionTime = CFAbsoluteTimeGetCurrent()
-        loadingTask = Task(priority: .userInitiated) { [photos] in
-            guard !Task.isCancelled else {
+        // Selections this close together mean continuous navigation (e.g. an arrow key held down)
+        let isRapid = selectionTime - lastSelectionTime < Self.rapidNavigationInterval
+        lastSelectionTime = selectionTime
+        isRapidNavigation = isRapid
+        guard let photo = photos.first else {
+            return
+        }
+        let previews = previewsCacheManager
+        let thumbs = thumbnailsCacheManager
+        let settleDelay = Self.settleDelay
+
+        loadingTask = Task(priority: .userInitiated) { [weak self] in
+            // 1. Ready without decoding the original: prefetched, decoded, in progress or in the JPEG caches
+            if let ready = await previews.readyImageWithInfo(for: photo, includeEncodedCaches: true) {
+                guard let self, !Task.isCancelled else {
+                    Self.logCancelled(photo, selectionTime: selectionTime)
+                    return
+                }
+                self.show(ready, for: photo, selectionTime: selectionTime)
+                if isRapid {
+                    // Prefetch only once the navigation stops
+                    try? await Task.sleep(nanoseconds: UInt64(settleDelay * 1_000_000_000))
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    self.startPendingPrefetch()
+                }
                 return
             }
-            let images: [IRImage]?
-            var result: ImageLoadResult?
-            if let photo = photos.first {
-                result = await previewsCacheManager.getImageWithInfo(for: photo)
-                images = result?.image.map { [$0] }
-            }
-            else {
-                images = nil
+
+            // 2. Placeholder: the grid thumbnail, until the preview is ready
+            if let thumbs, let thumb = await thumbs.readyImageWithInfo(for: photo, includeEncodedCaches: true)?.image {
+                guard let self, !Task.isCancelled else {
+                    Self.logCancelled(photo, selectionTime: selectionTime)
+                    return
+                }
+                self.images = [thumb]
+                RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): thumbnail placeholder after \(Self.elapsedMs(since: selectionTime))")
             }
 
-            guard !Task.isCancelled else {
-                if let photo = photos.first {
-                    RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): cancelled after \(Self.elapsedMs(since: selectionTime)) (selection changed)")
+            // 3. While the selection moves fast, don't decode the photos the user is only passing through
+            if isRapid {
+                try? await Task.sleep(nanoseconds: UInt64(settleDelay * 1_000_000_000))
+                guard !Task.isCancelled else {
+                    RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): skipped, passing through (continuous navigation)")
+                    return
                 }
+            }
+            self?.startPendingPrefetch()
+
+            // 4. Generate from the original
+            let result = await previews.getImageWithInfo(for: photo)
+            guard let self, !Task.isCancelled else {
+                Self.logCancelled(photo, selectionTime: selectionTime)
                 return
             }
-            self.images = images
-            isLoading = false
-
-            if let photo = photos.first, let result {
-                let stateSetMs = Self.elapsedMs(since: selectionTime)
-                var details = "source: \(result.origin.rawValue), cache manager: \(PhotoCacheManager.format(result.durationMs))"
-                if result.joinedInFlight {
-                    details += result.joinedPrefetch ? ", joined in-progress PREFETCH" : ", joined in-progress load"
-                }
-                if photo.hasGainMap {
-                    details += ", HDR gain map"
-                }
-                // The next main run loop turn runs after SwiftUI has committed and drawn the new image
-                DispatchQueue.main.async {
-                    RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): click → state set \(stateSetMs), → displayed \(Self.elapsedMs(since: selectionTime)) | \(details)")
-                }
-            }
+            self.show(result, for: photo, selectionTime: selectionTime)
         }
     }
 
+    private func show(_ result: ImageLoadResult, for photo: PhotoItem, selectionTime: CFAbsoluteTime) {
+        images = result.image.map { [$0] }
+        isLoading = false
+
+        let stateSetMs = Self.elapsedMs(since: selectionTime)
+        var details = "source: \(result.origin.rawValue), cache manager: \(PhotoCacheManager.format(result.durationMs))"
+        if result.joinedInFlight {
+            details += result.joinedPrefetch ? ", joined in-progress PREFETCH" : ", joined in-progress load"
+        }
+        if photo.hasGainMap {
+            details += ", HDR gain map"
+        }
+        // The next main run loop turn runs after SwiftUI has committed and drawn the new image
+        DispatchQueue.main.async {
+            RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): click → state set \(stateSetMs), → displayed \(Self.elapsedMs(since: selectionTime)) | \(details)")
+        }
+    }
+
+    private static func logCancelled(_ photo: PhotoItem, selectionTime: CFAbsoluteTime) {
+        RCLog("🖼️ [Preview] \(photo.url.lastPathComponent): cancelled after \(elapsedMs(since: selectionTime)) (selection changed)")
+    }
+
     /// Prepares the previews of the photos around the displayed one, so navigating to them
-    /// shows them from memory. Prioritizes the navigation direction. Runs in parallel with the
-    /// displayed photo and is retargeted (not restarted) when the selection changes, so it keeps
-    /// up even when the user navigates faster than a photo can be decoded.
+    /// shows them from memory. Prioritizes the navigation direction and runs in parallel with the
+    /// displayed photo. During continuous navigation it waits until the selection settles, so the
+    /// CPU isn't busy decoding photos the user only passes through.
     func prefetchNeighbours(of photos: [PhotoItem], in allPhotos: [PhotoItem]) {
         guard photos.count == 1,
               let current = photos.first,
               let index = allPhotos.firstIndex(where: { $0.id == current.id }) else {
             prefetchQueue = []
+            pendingPrefetchQueue = []
             lastPrefetchIndex = nil
             return
         }
@@ -166,14 +232,28 @@ class PreviewViewModel: ObservableObject {
         let step = isMovingBackward ? -1 : 1
         let ahead = (1...prefetchAhead).map { index + $0 * step }
         let behind = (1...prefetchBehind).map { index - $0 * step }
-        prefetchQueue = (ahead + behind)
+        pendingPrefetchQueue = (ahead + behind)
             .filter { allPhotos.indices.contains($0) }
             .map { allPhotos[$0] }
             .filter { !$0.isVideo }
 
-        RCLog("⏩ [Prefetch] \(isMovingBackward ? "backward" : "forward") from #\(index): \(prefetchQueue.map(\.url.lastPathComponent).joined(separator: ", "))")
+        if isRapidNavigation {
+            // Stop queuing work; the loading task starts the prefetch once the selection settles
+            prefetchQueue = []
+        } else {
+            startPendingPrefetch()
+        }
+    }
 
-        guard prefetchWorker == nil, !prefetchQueue.isEmpty else {
+    private func startPendingPrefetch() {
+        prefetchQueue = pendingPrefetchQueue
+        pendingPrefetchQueue = []
+        guard !prefetchQueue.isEmpty else {
+            return
+        }
+        RCLog("⏩ [Prefetch] \(prefetchQueue.map(\.url.lastPathComponent).joined(separator: ", "))")
+
+        guard prefetchWorker == nil else {
             return
         }
         let cacheManager = previewsCacheManager
@@ -341,6 +421,7 @@ class PreviewViewModel: ObservableObject {
         loadingTask?.cancel()
         loadingTask = nil
         prefetchQueue = []
+        pendingPrefetchQueue = []
         lastPrefetchIndex = nil
         fullResTask?.cancel()
         fullResTask = nil
