@@ -57,6 +57,7 @@ class PhotoRenameSheetModel: ObservableObject, Identifiable {
                     try await Task.detached(priority: .userInitiated) {
                         try await Self.moveFiles(photo: photo, from: sourceURL, to: destURL)
                     }.value
+                    PhotoStateStore.shared.move(from: sourceURL.path, to: destURL.path)
 
                     renamedCount = index + 1
                     progress = Double(renamedCount) / Double(photosToRename.count)

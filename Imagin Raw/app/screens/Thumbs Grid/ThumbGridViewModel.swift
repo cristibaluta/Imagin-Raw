@@ -263,6 +263,9 @@ class ThumbGridViewModel: ObservableObject {
                 if label == .rejected {
                     return photo.state == .rejected
                 }
+                if label == .copy {
+                    return photo.state == .copy
+                }
                 let xmpLabel = photo.xmp?.label ?? ""
                 if label == .noLabel {
                     return xmpLabel.isEmpty && photo.state != .rejected

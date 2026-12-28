@@ -136,6 +136,8 @@ struct ThumbsBottomBar: View {
                 }) {
                     let iconName = if label == .rejected {
                         viewModel.selectedLabels.contains(label) ? "x.square.fill" : "x.square"
+                    } else if label == .copy {
+                        viewModel.selectedLabels.contains(label) ? "c.square.fill" : "c.square"
                     } else {
                         viewModel.selectedLabels.contains(label) ? "checkmark.square.fill" : "square.fill"
                     }

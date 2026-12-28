@@ -28,6 +28,9 @@ struct FilterPopoverView: View {
         else if label == .rejected {
             return photos.count(where: { $0.state == .rejected })
         }
+        else if label == .copy {
+            return photos.count(where: { $0.state == .copy })
+        }
         else {
             return photos.count(where: { photo in
                 let photoLabel = photo.xmp?.label ?? ""

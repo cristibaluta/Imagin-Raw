@@ -51,6 +51,11 @@ struct PhotoItem: Identifiable, Sendable {
         phAsset != nil
     }
 
+    /// Identifies the photo in `PhotoStateStore`.
+    var stateKey: String {
+        phAsset?.localIdentifier ?? url.path
+    }
+
     /// XMP rating if set and > 0, otherwise in-camera rating, otherwise 0.
     var effectiveRating: Int {
         if let r = xmp?.rating, r > 0 {
@@ -117,7 +122,7 @@ struct PhotoItem: Identifiable, Sendable {
         self.companionImageExt = nil
         self.hasGainMap = false
         self.hasXMP = false
-        self.state = .none
+        self.state = PhotoStateStore.shared.state(for: asset.localIdentifier)
         self.phAsset = asset
         self.fileSizeBytes = nil
         self.xmp = nil

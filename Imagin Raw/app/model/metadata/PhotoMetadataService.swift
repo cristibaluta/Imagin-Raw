@@ -171,6 +171,7 @@ class PhotoMetadataService {
         }
         let cur = photosModel.photos[idx]
         let newState: PhotoState = cur.state == .copy ? .none : .copy
+        PhotoStateStore.shared.set(newState, for: cur.stateKey)
         photosModel.photos[idx] = PhotoItem(id: cur.id,
                                             url: cur.url,
                                             path: cur.path,
@@ -194,6 +195,7 @@ class PhotoMetadataService {
         }
         let cur = photosModel.photos[idx]
         let newState: PhotoState = cur.state == .rejected ? .none : .rejected
+        PhotoStateStore.shared.set(newState, for: cur.stateKey)
         photosModel.photos[idx] = PhotoItem(id: cur.id,
                                             url: cur.url,
                                             path: cur.path,

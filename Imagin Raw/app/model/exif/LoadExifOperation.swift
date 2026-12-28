@@ -89,6 +89,7 @@ final class LoadExifOperation: Operation, @unchecked Sendable {
                          xmp: xmp,
                          exif: exif,
                          fileSizeBytes: photo.fileSizeBytes,
-                         state: photo.state)
+                         // The photo may have been marked while its EXIF was loading
+                         state: PhotoStateStore.shared.state(for: photo.stateKey))
     }
 }
