@@ -34,8 +34,8 @@ final class LoadExifOperation: Operation, @unchecked Sendable {
         var xmp: XmpMetadata?
         if photo.hasXMP || forceReloadExif {
             let xmpFile = photo.url.deletingPathExtension().appendingPathExtension("xmp")
-            if let content = try? String(contentsOf: xmpFile, encoding: .utf8) {
-                xmp = XmpParser.parseMetadata(from: content)
+            if let data = try? Data(contentsOf: xmpFile) {
+                xmp = (try? XMPDocument(data: data))?.metadata
             }
         }
         if xmp == nil && !photo.isRaw && JpegMetadataWriter.isSupported(photo.url) {
