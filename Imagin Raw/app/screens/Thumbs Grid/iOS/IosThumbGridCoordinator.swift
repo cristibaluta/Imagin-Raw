@@ -37,7 +37,7 @@ class IosThumbGridCoordinator: NSObject {
     var onReview: ((DuplicateGroup, Int) -> Void)?
     var photosById: [String: PhotoItem] = [:]
     var dateGroups: [(title: String, photos: [PhotoItem])] = []
-    var sortOption: ThumbGridViewModel.SortOption = .name
+    var sortOption: SortOption = .name
     weak var collectionView: UICollectionView?
     weak var scrollView: UIScrollView?
     var onVisibleSectionChanged: ((Int) -> Void)?
