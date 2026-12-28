@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftXMP
 
 @MainActor
 class PhotoMetadataService {
@@ -132,7 +133,7 @@ class PhotoMetadataService {
             }
             currentLabel = XmpParser.parseMetadata(from: existing)?.label
             let newLabel: String? = (currentLabel == targetLabel) ? nil : targetLabel
-            content = updateXmpLabel(in: existing, newLabel: newLabel)
+            content = XmpParser.replaceLabel(in: existing, newLabel: newLabel)
         } else {
             content = XmpParser.createXmpContent(rating: photo.xmp?.rating ?? 0, label: targetLabel)
         }
@@ -154,7 +155,7 @@ class PhotoMetadataService {
               var content = try? String(contentsOf: xmpURL, encoding: .utf8) else {
             return
         }
-        content = updateXmpLabel(in: content, newLabel: nil)
+        content = XmpParser.replaceLabel(in: content, newLabel: nil)
 
         guard (try? content.write(to: xmpURL, atomically: true, encoding: .utf8)) != nil else {
             return
@@ -252,33 +253,5 @@ class PhotoMetadataService {
                            iso: e?.iso,
                            exposureBias: e?.exposureBias,
                            hasEdits: e?.hasEdits ?? false)
-    }
-
-    private func updateXmpLabel(in xmpContent: String, newLabel: String?) -> String {
-        var s = xmpContent
-        let labelPattern = #"xmp:Label="[^"]*""#
-        if let range = s.range(of: labelPattern, options: .regularExpression) {
-            s.replaceSubrange(range, with: "xmp:Label=\"\(newLabel ?? "")\"")
-        } else if let newLabel {
-            let descPattern = #"(<rdf:Description[^>]*)"#
-            if let match = s.range(of: descPattern, options: .regularExpression) {
-                s.insert(contentsOf: "\n   xmp:Label=\"\(newLabel)\"", at: match.upperBound)
-            }
-        }
-        // Update MetadataDate
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withTimeZone, .withColonSeparatorInTimeZone]
-        iso.timeZone = TimeZone.current
-        let now = iso.string(from: Date())
-        let mdPattern = #"xmp:MetadataDate="[^"]*""#
-        if let range = s.range(of: mdPattern, options: .regularExpression) {
-            s.replaceSubrange(range, with: "xmp:MetadataDate=\"\(now)\"")
-        } else {
-            let descPattern = #"(<rdf:Description[^>]*)"#
-            if let match = s.range(of: descPattern, options: .regularExpression) {
-                s.insert(contentsOf: "\n   xmp:MetadataDate=\"\(now)\"", at: match.upperBound)
-            }
-        }
-        return s
     }
 }

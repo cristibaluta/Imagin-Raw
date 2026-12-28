@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import SwiftXMP
 
 @MainActor
 class ReviewViewModel: ObservableObject {

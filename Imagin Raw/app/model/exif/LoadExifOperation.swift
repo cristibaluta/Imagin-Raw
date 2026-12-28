@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 06.06.2026.
 //
 import Foundation
+import SwiftXMP
 
 final class LoadExifOperation: Operation, @unchecked Sendable {
     private let photo: PhotoItem

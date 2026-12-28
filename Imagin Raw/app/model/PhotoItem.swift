@@ -7,6 +7,7 @@
 
 import Foundation
 import Photos
+import SwiftXMP
 
 struct PhotoItem: Identifiable, Sendable {
     let id: UUID
