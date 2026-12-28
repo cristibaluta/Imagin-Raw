@@ -141,6 +141,21 @@ class DuplicatesFinderViewModel: ObservableObject {
         }
     }
 
+    func removePhotos(_ ids: Set<PhotoItem.ID>) {
+        duplicateScanData = duplicateScanData?.removing(ids)
+        guard let result = duplicateScanResult else {
+            return
+        }
+        // Filter instead of reclustering, so the remaining photos stay in their groups
+        let groups: [DuplicateGroup] = result.groups.compactMap { group in
+            let photos = group.photos.filter { !ids.contains($0.id) }
+            return photos.isEmpty ? nil : DuplicateGroup(photos: photos, distance: group.distance)
+        }
+        duplicateScanResult = DuplicateScanResult(groups: groups,
+                                                  totalScanned: result.totalScanned,
+                                                  duration: result.duration)
+    }
+
     func exitDuplicateMode() {
         isDuplicateMode = false
         duplicateScanResult = nil

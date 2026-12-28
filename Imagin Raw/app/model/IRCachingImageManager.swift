@@ -12,6 +12,7 @@ import Foundation
 final class IRCachingImageManager: @unchecked Sendable {
 
     private let cacheManager: PhotoCacheManager
+    /// Prefetches only. Display requests are kept out, so cancelling a prefetch can't drop them.
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private let lock = NSLock()
 
@@ -21,43 +22,20 @@ final class IRCachingImageManager: @unchecked Sendable {
 
     /// Requests the image for a photo, calling `completion` on the main thread.
     /// Mirrors PHImageManager.requestImage(for:...completion:).
+    /// Requests are never cancelled: cells ignore images of photos they no longer show,
+    /// and requests for the same photo share one load inside PhotoCacheManager.
     @discardableResult
     func requestImage(for photo: PhotoItem, completion: @escaping @Sendable (IRImage?) -> Void) -> UUID {
-        let id = photo.id
         let cacheManager = self.cacheManager
 
-        // Cancel any previous in-flight request for this id, synchronously,
-        // before starting the new one. No race: we're already on the main actor.
-        lock.withLock {
-            tasks[id]?.cancel()
-        }
-
-        let workTask = Task {
+        Task {
             let image = await cacheManager.getImage(for: photo)
-            guard !Task.isCancelled else {
-                return
-            }
             DispatchQueue.main.async {
                 completion(image)
             }
-            _ = self.lock.withLock {
-                self.tasks.removeValue(forKey: id)
-            }
         }
 
-        lock.withLock {
-            tasks[id] = workTask
-        }
-
-        return id
-    }
-
-    /// Cancels a single in-flight request. Mirrors PHImageManager.cancelImageRequest(_:).
-    func cancelRequest(for photo: PhotoItem) {
-        let task = lock.withLock {
-            tasks.removeValue(forKey: photo.id)
-        }
-        task?.cancel()
+        return photo.id
     }
 
     /// Starts caching images for the given photos ahead of time.
@@ -71,7 +49,7 @@ final class IRCachingImageManager: @unchecked Sendable {
                 tasks[id] != nil
             }
 
-            // Don't restart if already in flight (from a previous prefetch or a cell request).
+            // Don't restart if already in flight from a previous prefetch.
             guard !alreadyRunning else {
                 continue
             }

@@ -449,38 +449,41 @@ class ThumbGridViewModel: ObservableObject {
         metadataService.toggleRejectedState(for: photos)
     }
 
-    func movePhotosToTrash(_ photos: [PhotoItem]) {
-        guard let first = photos.first else {
+    func movePhotosToTrash(_ photosToDelete: [PhotoItem]) {
+        guard !photosToDelete.isEmpty else {
             return
         }
-        // 1. Get the index of the first photo to delete
-        let index = filteredAndSortedPhotos.firstIndex { $0.id == first.id }
+        let idsToDelete = Set(photosToDelete.map(\.id))
 
-        // 2. Move selected photos to trash
-        let photosToDelete = selectedPhotos.contains(first)
-            ? selectedPhotos
-            : photos
+        // 1. Before deleting, find the photo that follows the last deleted one in the grid,
+        // or the closest one before it if there's nothing after.
+        let displayed = groupedPhotos.flatMap(\.photos)
+        var nextId: UUID?
+        if let last = displayed.lastIndex(where: { idsToDelete.contains($0.id) }) {
+            let next = displayed[(last + 1)...].first
+                ?? displayed[..<last].last { !idsToDelete.contains($0.id) }
+            nextId = next?.id
+        }
+
+        // 2. Move the photos to trash
         trashService.movePhotosToTrash(photosToDelete)
 
         // 3. Remove from models
         selectedPhotos.removeAll()
-        let remainingPhotos = (photosModel?.photos ?? []).filter { !photosToDelete.contains($0) }
+        searchResultsPhotos?.removeAll { idsToDelete.contains($0.id) }
+        duplicatesFinderModel.removePhotos(idsToDelete)
+        let remainingPhotos = (photosModel?.photos ?? []).filter { !idsToDelete.contains($0.id) }
         // TODO: photosmodel will also trigger a filterAndSortPhotos
         photosModel?.photos = remainingPhotos
         // 4. Rebuild the model
         // TODO: Is this needed? Is this causing the UI reload when deleting a photo?
         filterAndSortPhotos()
 
-        // 5. Find the next closest index after the photos were deleted
-        if let index, !filteredAndSortedPhotos.isEmpty {
-            // Select the photo that took the place of the deleted one,
-            // or the previous one if the last photo was deleted.
-            let nextIndex = min(index, filteredAndSortedPhotos.count - 1)
-            let nextPhoto = filteredAndSortedPhotos[nextIndex]
+        // 5. Select the next photo
+        if let nextPhoto = filteredAndSortedPhotos.first(where: { $0.id == nextId }) ?? filteredAndSortedPhotos.first {
             selectedPhotos = [nextPhoto]
             lastSelectedIndexPath = indexPath(for: nextPhoto)
         } else {
-            selectedPhotos.removeAll()
             lastSelectedIndexPath = nil
         }
     }
@@ -1016,7 +1019,10 @@ extension ThumbGridViewModel: ThumbCellDelegate {
     }
 
     func onMoveToTrash(photo: PhotoItem) {
-        movePhotosToTrash([photo])
+        let photos = selectedPhotos.contains(photo)
+            ? selectedPhotos
+            : [photo]
+        movePhotosToTrash(photos)
     }
 
     func onCopyTo(photo: PhotoItem) {

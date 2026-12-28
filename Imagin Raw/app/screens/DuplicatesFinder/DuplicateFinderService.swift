@@ -28,6 +28,17 @@ struct DuplicateScanData: Sendable {
     let distances: [[Float]]
     let scanDuration: TimeInterval
 
+    /// Drops the given photos along with their distances, so reclustering doesn't bring them back.
+    func removing(_ ids: Set<PhotoItem.ID>) -> DuplicateScanData {
+        let kept = photos.indices.filter { !ids.contains(photos[$0].id) }
+        let keptDistances = kept.enumerated().map { n, i in
+            kept[(n + 1)...].map { j in distances[i][j - i - 1] }
+        }
+        return DuplicateScanData(photos: kept.map { photos[$0] },
+                                 distances: keptDistances,
+                                 scanDuration: scanDuration)
+    }
+
     func recluster(threshold: Float, sortBy: ((PhotoItem, PhotoItem) -> Bool)? = nil) -> DuplicateScanResult {
         let start = Date()
         let indices = photos.indices
