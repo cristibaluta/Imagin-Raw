@@ -34,7 +34,10 @@ final class EditorModel {
     @ObservationIgnored private var lookTable: RGBTable?
     /// False when the sidecar exists but couldn't be read: saving would overwrite it.
     @ObservationIgnored private var canSave = false
-    @ObservationIgnored private var savedSettings = DevelopSettings()
+    /// The sidecar with the edits made here. Presets can set any `crs:` key, not only the sliders.
+    @ObservationIgnored private var working = XMPDocument.empty()
+    /// `crs:` properties as last read or saved; saving writes only the keys that differ.
+    @ObservationIgnored private var savedCRS: [String: XMPValue] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var isRawLoaded = false
@@ -116,17 +119,11 @@ final class EditorModel {
             canSave = false
             errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
         }
-        settings = document?.develop ?? DevelopSettings()
-        savedSettings = settings
-        look = document?.look
-        unsupportedKeys = (document?.unsupportedDevelopKeys ?? [])
-            + (look?.unsupportedParameters.map { "Look: \($0)" } ?? [])
+        working = document ?? .empty()
+        savedCRS = working.properties(in: .crs)
+        look = nil
         lookTable = nil
-        isLookTableMissing = false
-        if let id = look?.rgbTableID {
-            lookTable = findTable(id: id, in: document, sidecars: sidecars)
-            isLookTableMissing = lookTable == nil
-        }
+        refreshFromWorking()
 
         Task {
             do {
@@ -145,9 +142,27 @@ final class EditorModel {
         }
     }
 
+    /// Settings, look and table from `working`.
+    private func refreshFromWorking() {
+        settings = working.develop
+        let oldTableID = look?.rgbTableID
+        look = working.look
+        unsupportedKeys = working.unsupportedDevelopKeys
+            + (look?.unsupportedParameters.map { "Look: \($0)" } ?? [])
+        guard let id = look?.rgbTableID else {
+            lookTable = nil
+            isLookTableMissing = false
+            return
+        }
+        if id != oldTableID || lookTable == nil {
+            lookTable = sidecars.flatMap { findTable(id: id, in: working, sidecars: $0) }
+        }
+        isLookTableMissing = lookTable == nil
+    }
+
     /// Camera Raw 14 keeps tables in the XMP (`crs:Table_<ID>`), newer versions in the `.acr` file.
-    private func findTable(id: String, in document: XMPDocument?, sidecars: Sidecars) -> RGBTable? {
-        if let table = try? document?.rgbTable(id: id) { return table }
+    private func findTable(id: String, in document: XMPDocument, sidecars: Sidecars) -> RGBTable? {
+        if let table = try? document.rgbTable(id: id) { return table }
         guard let data = try? sidecars.readACR(), let acr = try? ACRFile(data: data) else { return nil }
         return try? acr.rgbTable(id: id)
     }
@@ -159,6 +174,36 @@ final class EditorModel {
         change(&new)
         guard new != settings else { return }
         settings = new
+        working.develop = new
+        scheduleRender()
+        scheduleSave()
+    }
+
+    // MARK: - Presets
+
+    /// Applies a preset like Camera Raw: a look preset replaces the look, a normal preset sets its
+    /// settings and, if it has one, its look.
+    func apply(_ entry: PresetEntry, from library: PresetLibrary) {
+        guard currentURL != nil else { return }
+        errorMessage = nil
+        do {
+            let preset = try library.preset(entry)
+            let missing = try working.apply(preset) { library.lookPreset(uuid: $0) }
+            if let missing {
+                errorMessage = "The look “\(missing.name ?? "Unnamed")” used by “\(entry.name)” isn't in your presets. Import its profiles folder too."
+            }
+        } catch {
+            errorMessage = "Couldn't apply “\(entry.name)”: \(error.localizedDescription)"
+        }
+        refreshFromWorking()
+        scheduleRender()
+        scheduleSave()
+    }
+
+    func removeLook() {
+        guard look != nil else { return }
+        try? working.applyLook(nil)
+        refreshFromWorking()
         scheduleRender()
         scheduleSave()
     }
@@ -248,18 +293,21 @@ final class EditorModel {
     }
 
     /// Rereads the sidecar so changes made meanwhile by other apps (rating, labels) are kept, then
-    /// writes the develop settings that changed.
+    /// writes the `crs:` properties changed here.
     func saveNow() {
         saveTask?.cancel()
         saveTask = nil
-        guard canSave, let sidecars, settings != savedSettings else { return }
+        let crs = working.properties(in: .crs)
+        guard canSave, let sidecars, crs != savedCRS else { return }
         do {
             var document = try sidecars.readXMP().map { try XMPDocument(data: $0) } ?? .empty()
-            document.develop = settings
+            for key in Set(crs.keys).union(savedCRS.keys) where crs[key] != savedCRS[key] {
+                document[.crs, key] = crs[key]
+            }
             if document.hasChanges {
                 try sidecars.writeXMP(document.serialized())
             }
-            savedSettings = settings
+            savedCRS = crs
         } catch {
             errorMessage = "Couldn't save \(sidecars.xmpURL.lastPathComponent): \(error.localizedDescription)"
         }

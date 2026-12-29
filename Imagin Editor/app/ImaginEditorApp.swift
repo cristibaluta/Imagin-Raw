@@ -7,13 +7,17 @@ struct ImaginEditorApp: App {
 
     var body: some Scene {
         Window("Imagin Editor", id: "editor") {
-            EditorView(model: appDelegate.model)
+            EditorView(model: appDelegate.model, library: appDelegate.presets)
                 .frame(minWidth: 900, minHeight: 600)
         }
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { appDelegate.showOpenPanel() }
                     .keyboardShortcut("o")
+            }
+            CommandGroup(after: .newItem) {
+                Button("Import Presets…") { appDelegate.presets.showImportPanel() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
             }
         }
     }
@@ -22,6 +26,7 @@ struct ImaginEditorApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = EditorModel()
+    let presets = PresetLibrary()
 
     /// Files sent by Imagin Raw (or Finder) through `NSWorkspace.open(_:withApplicationAt:)`.
     func application(_ application: NSApplication, open urls: [URL]) {

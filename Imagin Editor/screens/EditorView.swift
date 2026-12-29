@@ -2,9 +2,16 @@ import SwiftUI
 
 struct EditorView: View {
     @Bindable var model: EditorModel
+    let library: PresetLibrary
+    @AppStorage("showsPresets") private var showsPresets = true
 
     var body: some View {
         HStack(spacing: 0) {
+            if showsPresets {
+                PresetsPanel(model: model, library: library)
+                    .frame(width: 250)
+                Divider()
+            }
             PreviewView(model: model)
             Divider()
             AdjustmentsPanel(model: model)
@@ -13,6 +20,11 @@ struct EditorView: View {
         .navigationTitle(model.title)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
+                Toggle(isOn: $showsPresets) {
+                    Label("Presets", systemImage: "sidebar.left")
+                }
+                .help("Show or hide presets")
+
                 Button {
                     model.showPhoto(offset: -1)
                 } label: {

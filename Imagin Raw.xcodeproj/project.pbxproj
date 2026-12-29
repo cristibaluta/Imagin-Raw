@@ -7,12 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		5D0A11C32FA0000100AA0001 /* SwiftXMP in Frameworks */ = {isa = PBXBuildFile; productRef = 5D0A11C22FA0000100AA0001 /* SwiftXMP */; };
 		56470CAA2F651AF800D86EA6 /* RCPreferences in Frameworks */ = {isa = PBXBuildFile; productRef = 56470CA92F651AF800D86EA6 /* RCPreferences */; };
+		5D0A11C32FA0000100AA0001 /* SwiftXMP in Frameworks */ = {isa = PBXBuildFile; productRef = 5D0A11C22FA0000100AA0001 /* SwiftXMP */; };
 		6D5B10BD2FCA18390001BC86 /* RCLog in Frameworks */ = {isa = PBXBuildFile; productRef = 6D5B10BC2FCA18390001BC86 /* RCLog */; };
 		6DF4B9F730CC64B70069747D /* LibRaw in Frameworks */ = {isa = PBXBuildFile; productRef = 6DF4B9F630CC64B70069747D /* LibRaw */; };
 		ED1700012FB0000100AA0001 /* SwiftXMP in Frameworks */ = {isa = PBXBuildFile; productRef = ED1700022FB0000100AA0001 /* SwiftXMP */; };
-		ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */ = {isa = PBXBuildFile; fileRef = ED1700042FB0000100AA0001 /* Imagin Editor.app */; platformFilter = macos; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */ = {isa = PBXBuildFile; fileRef = ED1700042FB0000100AA0001 /* Imagin Editor.app */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -246,7 +246,6 @@
 /* Begin PBXTargetDependency section */
 		ED17000B2FB0000100AA0001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			platformFilter = macos;
 			target = ED17000C2FB0000100AA0001 /* Imagin Editor */;
 			targetProxy = ED17000A2FB0000100AA0001 /* PBXContainerItemProxy */;
 		};
@@ -596,18 +595,14 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		5D0A11C22FA0000100AA0001 /* SwiftXMP */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SwiftXMP;
-		};
-		ED1700022FB0000100AA0001 /* SwiftXMP */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SwiftXMP;
-		};
 		56470CA92F651AF800D86EA6 /* RCPreferences */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 56470CA82F651AF800D86EA6 /* XCRemoteSwiftPackageReference "RCPreferences" */;
 			productName = RCPreferences;
+		};
+		5D0A11C22FA0000100AA0001 /* SwiftXMP */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SwiftXMP;
 		};
 		6D5B10BC2FCA18390001BC86 /* RCLog */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -618,6 +613,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 6DF4B9F530CC64B70069747D /* XCRemoteSwiftPackageReference "LibRaw" */;
 			productName = LibRaw;
+		};
+		ED1700022FB0000100AA0001 /* SwiftXMP */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SwiftXMP;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -6,7 +6,7 @@ A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Im
 
 ## Status
 
-**SwiftXMP** (`../SwiftXMP`): XMP read and patch-in-place write, `crs:Table_<ID>` decode and encode, `.cube` import and export, `DevelopSettings` (the v1 sliders, parametric and point curves), `Look` (read-only), and an `.acr` reader. 133 tests pass.
+**SwiftXMP** (`../SwiftXMP`): XMP read and patch-in-place write, `crs:Table_<ID>` decode and encode, `.cube` import and export, `DevelopSettings` (the v1 sliders, parametric and point curves), `Look`, `Preset` (parse; `applyLook`, `setLookAmount`, `apply` with stubbed-look resolution), and an `.acr` reader. 141 tests pass. All 621 RNI presets parse and apply; all 189 look tables decode and every stubbed look resolves.
 
 **Imagin Editor** (target in `Imagin Raw.xcodeproj`, folder `Imagin Editor/`):
 - Embedded in `Imagin Raw.app/Contents/Helpers`, own bundle ID `ro.imagin.raw.editor`, own sandbox. Listed first in the "Open in" picker; with a mixed selection only RAW files go to it.
@@ -15,9 +15,11 @@ A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Im
 - Sliders: Temperature, Tint, Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance, Saturation, and the four parametric curve regions. Double-click a label to reset; Reset All; `\` toggles the original.
 - Saves to the `.xmp` 0.6 s after the last change, on photo switch and on quit. The sidecar is reread first, so ratings or labels changed meanwhile by Imagin Raw are kept. A sidecar that can't be parsed is never written.
 - Lists the settings it doesn't render ("Not Rendered").
+- Preset library (5.4, first version): File > Import Presets… (⇧⌘I) or the + in the Presets sidebar. Files and folders are copied to `Application Support/Presets` in the container, keeping subfolders; files that aren't presets are skipped and a re-import gets a " 2" suffix. The sidebar lists the folders; clicking a preset applies it, a checkmark marks the current look; Remove Look in the Look section. Show in Finder and Move to Trash in the context menu.
+- The sidecar is edited in memory, so presets can set any `crs:` key; saving writes only the `crs:` keys that changed since the last read or save.
 - Tested on `P6031048.ORF` with the Kodak Ultramax look: values, look and table load, and opening without edits leaves the `.xmp` byte-identical.
 
-**Not done yet:** calibration (everything rendered is an uncalibrated Core Image approximation), look Amount editing and applying looks, writing `.acr`, preset library, gamut "extend", histogram, zoom and pan, undo, export, thumbnails in Imagin Raw.
+**Not done yet:** calibration (everything rendered is an uncalibrated Core Image approximation), look Amount slider, writing `.acr` (applied look tables go into the `.xmp` as `crs:Table_<MD5>`, the Camera Raw 14 layout, which Camera Raw still reads), `.cube` import, `index.json` (groups, favourites, rename, search), duplicate detection, hover preview, gamut "extend", histogram, zoom and pan, undo, export, thumbnails in Imagin Raw.
 
 ## 0. Read this first
 
@@ -345,8 +347,8 @@ Keep `DevelopSettings` and the render input independent of RAW so this can be ad
 | M2 | Editor app opens from the picker and shows a RAW | — | Done |
 | M3 | Exposure, WB, Saturation live, saved to XMP | M1, M2 | Done (uncalibrated) |
 | M4 | Remaining sliders | M3 | Done (uncalibrated) |
-| M5 | Filters: look profiles (tables and curves) and `.cube` | M1, M3 | Rendering looks from sidecars done; applying looks and `.cube` not started |
-| M5b | Preset library: import and manage | M5, M2 | Not started |
+| M5 | Filters: look profiles (tables and curves) and `.cube` | M1, M3 | Rendering and applying looks done; `.cube` not started |
+| M5b | Preset library: import and manage | M5, M2 | Import (folders kept), list and apply done; manage (index.json, groups, search) not started |
 | M6 | Calibration to agreed limits | M4, M5 | Not started |
 | M7 | Thumbnails reflect edits, export, release checks | M6 | Not started |
 

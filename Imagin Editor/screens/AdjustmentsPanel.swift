@@ -81,6 +81,8 @@ struct AdjustmentsPanel: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Button("Remove Look") { model.removeLook() }
+                .controlSize(.small)
             if model.isLookTableMissing {
                 Label("The look's color table is missing from the sidecars.", systemImage: "exclamationmark.triangle")
                     .font(.caption)
