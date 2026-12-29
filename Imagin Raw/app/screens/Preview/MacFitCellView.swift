@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 18/10/2026.
 //
 
+#if os(macOS)
 import AppKit
 
 /// Cell root view: reports the normalized mouse position (0...1, origin top-left).
@@ -44,3 +45,4 @@ final class MacFitCellView: NSView {
         onMouseMoved?(CGPoint(x: nx, y: ny))
     }
 }
+#endif

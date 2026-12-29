@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 18/10/2026.
 //
 
+#if os(macOS)
 import AppKit
 
 /// Shows an image at 100% pixel size, panned by a normalized position.
@@ -73,3 +74,4 @@ final class MacZoomImageView: NSView {
         CATransaction.commit()
     }
 }
+#endif

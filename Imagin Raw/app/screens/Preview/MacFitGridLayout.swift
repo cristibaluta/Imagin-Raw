@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 18/10/2026.
 //
 
+#if os(macOS)
 import AppKit
 
 final class MacFitGridLayout: NSCollectionViewLayout {
@@ -99,3 +100,4 @@ final class MacFitGridLayout: NSCollectionViewLayout {
         newBounds.size != contentSize
     }
 }
+#endif

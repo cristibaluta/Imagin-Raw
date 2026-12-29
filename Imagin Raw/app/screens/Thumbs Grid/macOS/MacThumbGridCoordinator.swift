@@ -139,13 +139,19 @@ class MacThumbGridCoordinator: NSObject {
 extension MacThumbGridCoordinator: NSCollectionViewPrefetching {
 
     func collectionView(_ collectionView: NSCollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        let items = indexPaths.map { photos[$0.section].photos[$0.item] }
-        delegate.startCachingImages(for: items)
+        delegate.startCachingImages(for: photos(at: indexPaths))
     }
 
     func collectionView(_ collectionView: NSCollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        let items = indexPaths.map { photos[$0.section].photos[$0.item] }
-        delegate.stopCachingImages(for: items)
+        delegate.stopCachingImages(for: photos(at: indexPaths))
+    }
+
+    /// Index paths can be outdated after photos are removed.
+    private func photos(at indexPaths: [IndexPath]) -> [PhotoItem] {
+        indexPaths.compactMap {
+            let section = photosForSection($0.section)
+            return $0.item < section.count ? section[$0.item] : nil
+        }
     }
 }
 

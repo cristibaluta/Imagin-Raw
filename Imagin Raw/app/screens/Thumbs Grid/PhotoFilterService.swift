@@ -25,6 +25,7 @@ struct PhotoFilterService {
             return  labels.contains(label) ||
                     ratings.contains(rating) ||
                     (labels.contains(.rejected) && photo.state == .rejected) ||
+                    (labels.contains(.copy) && photo.state == .copy) ||
                     (labels.contains(.noLabel) && label == .noLabel && photo.state != .rejected)
         }
     }
@@ -111,9 +112,13 @@ struct PhotoFilterService {
     static func availableLabels(from photos: [PhotoItem]) -> [PhotoLabel] {
         var labelSet = Set<PhotoLabel>()
         var hasRejectedPhotos = false
+        var hasPhotosToCopy = false
         for photo in photos {
             if photo.state == .rejected {
                 hasRejectedPhotos = true
+            }
+            if photo.state == .copy {
+                hasPhotosToCopy = true
             }
             if let label = PhotoLabel(rawValue: photo.xmp?.label ?? "") {
                 labelSet.insert(label)
@@ -129,6 +134,9 @@ struct PhotoFilterService {
         }
         if hasRejectedPhotos {
             result.append(.rejected)
+        }
+        if hasPhotosToCopy {
+            result.append(.copy)
         }
         return result
     }

@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 18/10/2026.
 //
 
+#if os(macOS)
 import AppKit
 
 struct MacFitCellActions {
@@ -170,3 +171,4 @@ final class MacFitImageCell: NSCollectionViewItem {
         setZoom(image: nil, position: CGPoint(x: 0.5, y: 0.5))
     }
 }
+#endif

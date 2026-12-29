@@ -129,7 +129,7 @@ final class FolderContentModel: ObservableObject {
                                  companionImageExt: companionImageExt,
                                  hasXMP: hasXMP,
                                  fileSizeBytes: Int64(size ?? 0),
-                                 state: .none)
+                                 state: PhotoStateStore.shared.state(for: imageFile.path))
             }
 
         photos.wrappedValue = basicPhotos
@@ -190,7 +190,7 @@ final class FolderContentModel: ObservableObject {
                                          xmp: nil,
                                          exif: nil,
                                          fileSizeBytes: Int64(resValues?.fileSize ?? 0),
-                                         state: .none)
+                                         state: PhotoStateStore.shared.state(for: url.path))
                 // Load the exif for the new photo
                 let op = LoadExifOperation(photo: newPhoto, forceReloadExif: true) { [weak self] updatedPhoto in
                     Task { @MainActor [weak self] in

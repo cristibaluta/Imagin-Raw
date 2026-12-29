@@ -6,6 +6,7 @@
 //  approve and reject buttons.
 //
 
+#if os(macOS)
 import AppKit
 
 final class MacFitCellOverlay: NSView {
@@ -171,3 +172,4 @@ final class MacFitCellOverlay: NSView {
         return (hit === self || hit === bar || hit === removeBar) ? nil : hit
     }
 }
+#endif

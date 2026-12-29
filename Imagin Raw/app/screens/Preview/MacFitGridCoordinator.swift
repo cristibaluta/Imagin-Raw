@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 18/10/2026.
 //
 
+#if os(macOS)
 import AppKit
 
 @MainActor
@@ -157,3 +158,4 @@ final class MacFitGridCoordinator: NSObject, NSCollectionViewDataSource {
         visibleCells.forEach { $0.setMousePosition(position) }
     }
 }
+#endif

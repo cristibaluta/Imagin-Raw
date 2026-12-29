@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftXMP
 
 @MainActor
 class PhotoMetadataService {
@@ -96,72 +97,90 @@ class PhotoMetadataService {
     // MARK: - Private RAW/XMP helpers
 
     private func setPhotoRating(photo: PhotoItem, rating: Int) {
-        let photoURL = URL(fileURLWithPath: photo.path)
-        let dir = photoURL.deletingLastPathComponent()
-        let name = photoURL.deletingPathExtension().lastPathComponent
-        let xmpURL = dir.appendingPathComponent("\(name).xmp")
-
-        var content: String
-        if FileManager.default.fileExists(atPath: xmpURL.path) {
-            guard let existing = try? String(contentsOf: xmpURL, encoding: .utf8) else {
-                return
+        editSidecar(of: photo, createIfMissing: true) { metadata, isNew in
+            metadata.rating = rating
+            if isNew {
+                metadata.label = photo.xmp?.label
             }
-            content = XmpParser.updateRating(in: existing, rating: rating)
-        } else {
-            content = XmpParser.createXmpContent(rating: rating, label: photo.xmp?.label)
-        }
-        guard (try? content.write(to: xmpURL, atomically: true, encoding: .utf8)) != nil else {
-            return
-        }
-        if let parsed = XmpParser.parseMetadata(from: content) {
-            updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: parsed)
         }
     }
 
+    /// Sets `targetLabel`, or removes it when the sidecar already has it.
     private func createAndSaveXmpFile(for photo: PhotoItem, targetLabel: String) {
-        let photoURL = URL(fileURLWithPath: photo.path)
-        let dir = photoURL.deletingLastPathComponent()
-        let name = photoURL.deletingPathExtension().lastPathComponent
-        let xmpURL = dir.appendingPathComponent("\(name).xmp")
-
-        var content: String
-        var currentLabel: String? = nil
-        if FileManager.default.fileExists(atPath: xmpURL.path) {
-            guard let existing = try? String(contentsOf: xmpURL, encoding: .utf8) else {
-                return
+        editSidecar(of: photo, createIfMissing: true) { metadata, isNew in
+            metadata.label = (metadata.label == targetLabel) ? nil : targetLabel
+            if isNew {
+                metadata.rating = photo.xmp?.rating ?? 0
             }
-            currentLabel = XmpParser.parseMetadata(from: existing)?.label
-            let newLabel: String? = (currentLabel == targetLabel) ? nil : targetLabel
-            content = updateXmpLabel(in: existing, newLabel: newLabel)
-        } else {
-            content = XmpParser.createXmpContent(rating: photo.xmp?.rating ?? 0, label: targetLabel)
-        }
-        guard (try? content.write(to: xmpURL, atomically: true, encoding: .utf8)) != nil else {
-            return
-        }
-        if let parsed = XmpParser.parseMetadata(from: content) {
-            updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: parsed)
         }
     }
 
     private func removeAnyLabel(for photo: PhotoItem) {
+        editSidecar(of: photo, createIfMissing: false) { metadata, _ in
+            metadata.label = nil
+        }
+    }
+
+    /// Reads the photo's sidecar, applies `change`, saves it and updates the model.
+    /// A missing sidecar is created when `createIfMissing` is set; an unreadable one is left untouched.
+    /// When the result matches an empty template the sidecar is deleted instead.
+    private func editSidecar(of photo: PhotoItem,
+                             createIfMissing: Bool,
+                             _ change: (_ metadata: inout XmpMetadata, _ isNew: Bool) -> Void) {
         let photoURL = URL(fileURLWithPath: photo.path)
         let dir = photoURL.deletingLastPathComponent()
         let name = photoURL.deletingPathExtension().lastPathComponent
         let xmpURL = dir.appendingPathComponent("\(name).xmp")
 
-        guard FileManager.default.fileExists(atPath: xmpURL.path),
-              var content = try? String(contentsOf: xmpURL, encoding: .utf8) else {
+        var document: XMPDocument
+        let isNew = !FileManager.default.fileExists(atPath: xmpURL.path)
+        if isNew {
+            guard createIfMissing else {
+                return
+            }
+            document = XMPDocument.empty()
+        } else {
+            guard let data = try? Data(contentsOf: xmpURL),
+                  let existing = try? XMPDocument(data: data) else {
+                return
+            }
+            document = existing
+        }
+        change(&document.metadata, isNew)
+        if isTemplate(document.metadata) {
+            if !isNew {
+                guard (try? FileManager.default.removeItem(at: xmpURL)) != nil else {
+                    return
+                }
+            }
+            updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: nil, hasXMP: false)
             return
         }
-        content = updateXmpLabel(in: content, newLabel: nil)
+        guard isNew || document.hasChanges else {
+            return
+        }
+        guard (try? document.serialized().write(to: xmpURL, options: .atomic)) != nil else {
+            return
+        }
+        updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: document.metadata, hasXMP: true)
+    }
 
-        guard (try? content.write(to: xmpURL, atomically: true, encoding: .utf8)) != nil else {
-            return
+    /// True when `metadata` has the same `XmpMetadata` fields as a new sidecar.
+    /// Dates are ignored; rating 0 and an empty label count as unset.
+    private func isTemplate(_ metadata: XmpMetadata) -> Bool {
+        func normalized(_ m: XmpMetadata) -> XmpMetadata {
+            var m = m
+            m.createDate = nil
+            m.modifyDate = nil
+            if m.rating == 0 {
+                m.rating = nil
+            }
+            if m.label?.isEmpty == true {
+                m.label = nil
+            }
+            return m
         }
-        if let parsed = XmpParser.parseMetadata(from: content) {
-            updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: parsed)
-        }
+        return normalized(metadata) == normalized(XMPDocument.empty().metadata)
     }
 
     private func toggleCopyState(for photo: PhotoItem) {
@@ -171,6 +190,7 @@ class PhotoMetadataService {
         }
         let cur = photosModel.photos[idx]
         let newState: PhotoState = cur.state == .copy ? .none : .copy
+        PhotoStateStore.shared.set(newState, for: cur.stateKey)
         photosModel.photos[idx] = PhotoItem(id: cur.id,
                                             url: cur.url,
                                             path: cur.path,
@@ -194,6 +214,7 @@ class PhotoMetadataService {
         }
         let cur = photosModel.photos[idx]
         let newState: PhotoState = cur.state == .rejected ? .none : .rejected
+        PhotoStateStore.shared.set(newState, for: cur.stateKey)
         photosModel.photos[idx] = PhotoItem(id: cur.id,
                                             url: cur.url,
                                             path: cur.path,
@@ -210,7 +231,8 @@ class PhotoMetadataService {
         onPhotoUpdated?()
     }
 
-    private func updatePhotoWithXmpMetadata(photo: PhotoItem, xmpMetadata: XmpMetadata) {
+    /// `hasXMP` nil keeps the current value.
+    private func updatePhotoWithXmpMetadata(photo: PhotoItem, xmpMetadata: XmpMetadata?, hasXMP: Bool? = nil) {
         guard let photosModel,
               let idx = photosModel.photos.firstIndex(where: { $0.path == photo.path }) else {
             return
@@ -224,7 +246,7 @@ class PhotoMetadataService {
                                             hasACR: cur.hasACR,
                                             companionImageExt: cur.companionImageExt,
                                             hasGainMap: cur.hasGainMap,
-                                            hasXMP: cur.hasXMP,
+                                            hasXMP: hasXMP ?? cur.hasXMP,
                                             xmp: xmpMetadata,
                                             exif: cur.exif,
                                             fileSizeBytes: cur.fileSizeBytes,
@@ -250,33 +272,5 @@ class PhotoMetadataService {
                            iso: e?.iso,
                            exposureBias: e?.exposureBias,
                            hasEdits: e?.hasEdits ?? false)
-    }
-
-    private func updateXmpLabel(in xmpContent: String, newLabel: String?) -> String {
-        var s = xmpContent
-        let labelPattern = #"xmp:Label="[^"]*""#
-        if let range = s.range(of: labelPattern, options: .regularExpression) {
-            s.replaceSubrange(range, with: "xmp:Label=\"\(newLabel ?? "")\"")
-        } else if let newLabel {
-            let descPattern = #"(<rdf:Description[^>]*)"#
-            if let match = s.range(of: descPattern, options: .regularExpression) {
-                s.insert(contentsOf: "\n   xmp:Label=\"\(newLabel)\"", at: match.upperBound)
-            }
-        }
-        // Update MetadataDate
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withTimeZone, .withColonSeparatorInTimeZone]
-        iso.timeZone = TimeZone.current
-        let now = iso.string(from: Date())
-        let mdPattern = #"xmp:MetadataDate="[^"]*""#
-        if let range = s.range(of: mdPattern, options: .regularExpression) {
-            s.replaceSubrange(range, with: "xmp:MetadataDate=\"\(now)\"")
-        } else {
-            let descPattern = #"(<rdf:Description[^>]*)"#
-            if let match = s.range(of: descPattern, options: .regularExpression) {
-                s.insert(contentsOf: "\n   xmp:MetadataDate=\"\(now)\"", at: match.upperBound)
-            }
-        }
-        return s
     }
 }

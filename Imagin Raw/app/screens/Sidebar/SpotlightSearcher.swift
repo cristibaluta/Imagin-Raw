@@ -103,7 +103,7 @@ class SpotlightSearcher: ObservableObject, @unchecked Sendable {
                                         hasGainMap: false,
                                         hasXMP: false,
                                         xmp: nil,
-                                        state: .none))
+                                        state: PhotoStateStore.shared.state(for: url.path)))
             }
             #endif
         }

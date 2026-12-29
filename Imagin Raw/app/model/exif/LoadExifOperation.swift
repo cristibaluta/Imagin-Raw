@@ -5,6 +5,7 @@
 //  Created by Cristian Baluta on 06.06.2026.
 //
 import Foundation
+import SwiftXMP
 
 final class LoadExifOperation: Operation, @unchecked Sendable {
     private let photo: PhotoItem
@@ -33,8 +34,8 @@ final class LoadExifOperation: Operation, @unchecked Sendable {
         var xmp: XmpMetadata?
         if photo.hasXMP || forceReloadExif {
             let xmpFile = photo.url.deletingPathExtension().appendingPathExtension("xmp")
-            if let content = try? String(contentsOf: xmpFile, encoding: .utf8) {
-                xmp = XmpParser.parseMetadata(from: content)
+            if let data = try? Data(contentsOf: xmpFile) {
+                xmp = (try? XMPDocument(data: data))?.metadata
             }
         }
         if xmp == nil && !photo.isRaw && JpegMetadataWriter.isSupported(photo.url) {
@@ -89,6 +90,7 @@ final class LoadExifOperation: Operation, @unchecked Sendable {
                          xmp: xmp,
                          exif: exif,
                          fileSizeBytes: photo.fileSizeBytes,
-                         state: photo.state)
+                         // The photo may have been marked while its EXIF was loading
+                         state: PhotoStateStore.shared.state(for: photo.stateKey))
     }
 }

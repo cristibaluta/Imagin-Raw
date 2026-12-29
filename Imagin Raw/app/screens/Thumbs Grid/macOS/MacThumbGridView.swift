@@ -84,6 +84,9 @@ struct MacThumbGridView: NSViewRepresentable {
             if !sizeChanged, let removal = removals(from: oldPhotos, to: photos) {
                 // Only photos were removed: delete those cells instead of reloading everything.
                 // The data source (coord.photos) is already updated.
+                // A photo auto-selected after a delete can end up outside the visible area.
+                let newlySelected = selectedPhotos.first { !oldSelectedIDs.contains($0.id) }
+                let target = newlySelected.flatMap { indexPath(of: $0.id) }
                 collectionView.animator().performBatchUpdates({
                     if !removal.sections.isEmpty {
                         collectionView.deleteSections(removal.sections)
@@ -91,7 +94,17 @@ struct MacThumbGridView: NSViewRepresentable {
                     if !removal.items.isEmpty {
                         collectionView.deleteItems(at: removal.items)
                     }
-                }, completionHandler: nil)
+                }, completionHandler: { [weak collectionView] _ in
+                    MainActor.assumeIsolated {
+                        guard let target, let collectionView,
+                              target.section < collectionView.numberOfSections,
+                              target.item < collectionView.numberOfItems(inSection: target.section),
+                              let frame = collectionView.layoutAttributesForItem(at: target)?.frame else {
+                            return
+                        }
+                        collectionView.scrollToVisible(frame)
+                    }
+                })
             } else {
                 collectionView.reloadData()
             }
@@ -183,6 +196,15 @@ struct MacThumbGridView: NSViewRepresentable {
                 self.scrollToCenteredPhotoId = nil
             }
         }
+    }
+
+    private func indexPath(of photoId: PhotoItem.ID) -> IndexPath? {
+        for (s, group) in photos.enumerated() {
+            if let i = group.photos.firstIndex(where: { $0.id == photoId }) {
+                return IndexPath(item: i, section: s)
+            }
+        }
+        return nil
     }
 
     /// A new collection view starts at the top. After the grid type changes, bring the first selected

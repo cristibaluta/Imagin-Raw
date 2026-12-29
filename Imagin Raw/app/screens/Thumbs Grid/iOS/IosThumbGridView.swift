@@ -26,7 +26,7 @@ struct IosThumbGridView: UIViewRepresentable {
     var duplicateResult: DuplicateScanResult? = nil
     var onReview: ((DuplicateGroup, Int) -> Void)? = nil
     var dateGroups: [(title: String, photos: [PhotoItem])] = []
-    var sortOption: ThumbGridViewModel.SortOption = .name
+    var sortOption: SortOption = .name
     @Binding var scrollToPhotoId: UUID?
     @Binding var visibleSectionIndex: Int
     var thumbsManager: PhotoCacheManager

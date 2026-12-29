@@ -7,6 +7,7 @@
 
 import Foundation
 import Photos
+import SwiftXMP
 
 struct PhotoItem: Identifiable, Sendable {
     let id: UUID
@@ -49,6 +50,11 @@ struct PhotoItem: Identifiable, Sendable {
 
     var isPhotoKitBacked: Bool {
         phAsset != nil
+    }
+
+    /// Identifies the photo in `PhotoStateStore`.
+    var stateKey: String {
+        phAsset?.localIdentifier ?? url.path
     }
 
     /// XMP rating if set and > 0, otherwise in-camera rating, otherwise 0.
@@ -117,7 +123,7 @@ struct PhotoItem: Identifiable, Sendable {
         self.companionImageExt = nil
         self.hasGainMap = false
         self.hasXMP = false
-        self.state = .none
+        self.state = PhotoStateStore.shared.state(for: asset.localIdentifier)
         self.phAsset = asset
         self.fileSizeBytes = nil
         self.xmp = nil
