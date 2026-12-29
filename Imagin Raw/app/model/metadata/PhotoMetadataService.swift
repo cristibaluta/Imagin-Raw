@@ -123,6 +123,7 @@ class PhotoMetadataService {
 
     /// Reads the photo's sidecar, applies `change`, saves it and updates the model.
     /// A missing sidecar is created when `createIfMissing` is set; an unreadable one is left untouched.
+    /// When the result matches an empty template the sidecar is deleted instead.
     private func editSidecar(of photo: PhotoItem,
                              createIfMissing: Bool,
                              _ change: (_ metadata: inout XmpMetadata, _ isNew: Bool) -> Void) {
@@ -146,13 +147,40 @@ class PhotoMetadataService {
             document = existing
         }
         change(&document.metadata, isNew)
+        if isTemplate(document.metadata) {
+            if !isNew {
+                guard (try? FileManager.default.removeItem(at: xmpURL)) != nil else {
+                    return
+                }
+            }
+            updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: nil, hasXMP: false)
+            return
+        }
         guard isNew || document.hasChanges else {
             return
         }
         guard (try? document.serialized().write(to: xmpURL, options: .atomic)) != nil else {
             return
         }
-        updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: document.metadata)
+        updatePhotoWithXmpMetadata(photo: photo, xmpMetadata: document.metadata, hasXMP: true)
+    }
+
+    /// True when `metadata` has the same `XmpMetadata` fields as a new sidecar.
+    /// Dates are ignored; rating 0 and an empty label count as unset.
+    private func isTemplate(_ metadata: XmpMetadata) -> Bool {
+        func normalized(_ m: XmpMetadata) -> XmpMetadata {
+            var m = m
+            m.createDate = nil
+            m.modifyDate = nil
+            if m.rating == 0 {
+                m.rating = nil
+            }
+            if m.label?.isEmpty == true {
+                m.label = nil
+            }
+            return m
+        }
+        return normalized(metadata) == normalized(XMPDocument.empty().metadata)
     }
 
     private func toggleCopyState(for photo: PhotoItem) {
@@ -203,7 +231,8 @@ class PhotoMetadataService {
         onPhotoUpdated?()
     }
 
-    private func updatePhotoWithXmpMetadata(photo: PhotoItem, xmpMetadata: XmpMetadata) {
+    /// `hasXMP` nil keeps the current value.
+    private func updatePhotoWithXmpMetadata(photo: PhotoItem, xmpMetadata: XmpMetadata?, hasXMP: Bool? = nil) {
         guard let photosModel,
               let idx = photosModel.photos.firstIndex(where: { $0.path == photo.path }) else {
             return
@@ -217,7 +246,7 @@ class PhotoMetadataService {
                                             hasACR: cur.hasACR,
                                             companionImageExt: cur.companionImageExt,
                                             hasGainMap: cur.hasGainMap,
-                                            hasXMP: cur.hasXMP,
+                                            hasXMP: hasXMP ?? cur.hasXMP,
                                             xmp: xmpMetadata,
                                             exif: cur.exif,
                                             fileSizeBytes: cur.fileSizeBytes,
