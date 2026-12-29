@@ -38,7 +38,6 @@ final class EditorModel {
     @ObservationIgnored private var working = XMPDocument.empty()
     /// `crs:` properties as last read or saved; saving writes only the keys that differ.
     @ObservationIgnored private var savedCRS: [String: XMPValue] = [:]
-    @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var isRawLoaded = false
     @ObservationIgnored private var isAsShotFromXMP = false
@@ -81,7 +80,7 @@ final class EditorModel {
             errorMessage = "Imagin Editor opens RAW photos only."
             return
         }
-        saveNow()
+        stashCurrent()
         photos = raws
         index = 0
         loadCurrent()
@@ -90,13 +89,9 @@ final class EditorModel {
     func showPhoto(offset: Int) {
         let next = index + offset
         guard photos.indices.contains(next) else { return }
-        saveNow()
+        stashCurrent()
         index = next
         loadCurrent()
-    }
-
-    func close() {
-        saveNow()
     }
 
     private func loadCurrent() {
@@ -111,16 +106,23 @@ final class EditorModel {
 
         let sidecars = Sidecars(photoURL: url)
         self.sidecars = sidecars
-        var document: XMPDocument?
-        do {
-            document = try sidecars.readXMP().map { try XMPDocument(data: $0) }
+        if let edit = pendingEdits[url] {
+            // Back to a photo edited earlier in this session: continue from the unsaved edits.
             canSave = true
-        } catch {
-            canSave = false
-            errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
+            working = edit.document
+            savedCRS = edit.savedCRS
+        } else {
+            var document: XMPDocument?
+            do {
+                document = try sidecars.readXMP().map { try XMPDocument(data: $0) }
+                canSave = true
+            } catch {
+                canSave = false
+                errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
+            }
+            working = document ?? .empty()
+            savedCRS = working.properties(in: .crs)
         }
-        working = document ?? .empty()
-        savedCRS = working.properties(in: .crs)
         look = nil
         lookTable = nil
         refreshFromWorking()
@@ -176,7 +178,6 @@ final class EditorModel {
         settings = new
         working.develop = new
         scheduleRender()
-        scheduleSave()
     }
 
     // MARK: - Presets
@@ -197,7 +198,6 @@ final class EditorModel {
         }
         refreshFromWorking()
         scheduleRender()
-        scheduleSave()
     }
 
     func removeLook() {
@@ -205,7 +205,6 @@ final class EditorModel {
         try? working.applyLook(nil)
         refreshFromWorking()
         scheduleRender()
-        scheduleSave()
     }
 
     func setWhiteBalance(temperature: Int, tint: Int) {
@@ -283,33 +282,56 @@ final class EditorModel {
 
     // MARK: - Saving
 
-    private func scheduleSave() {
-        saveTask?.cancel()
-        saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            saveNow()
+    /// Unsaved edits of photos other than the current one. Nothing is written until Done.
+    private struct PendingEdit {
+        var document: XMPDocument
+        var savedCRS: [String: XMPValue]
+    }
+
+    @ObservationIgnored private var pendingEdits: [URL: PendingEdit] = [:]
+
+    /// Keeps the current photo's edits in memory while another photo is shown.
+    private func stashCurrent() {
+        guard let url = currentURL, sidecars?.photoURL == url else { return }
+        let changed = canSave && working.properties(in: .crs) != savedCRS
+        pendingEdits[url] = changed ? PendingEdit(document: working, savedCRS: savedCRS) : nil
+    }
+
+    /// Writes the edits of every photo opened in this session. Returns false if any failed; those
+    /// stay pending so Done can be tried again.
+    func saveAll() -> Bool {
+        stashCurrent()
+        var failures: [String] = []
+        for (url, edit) in pendingEdits {
+            let files = sidecars?.photoURL == url ? sidecars! : Sidecars(photoURL: url)
+            do {
+                try Self.write(edit, to: files)
+                pendingEdits[url] = nil
+            } catch {
+                failures.append("\(files.xmpURL.lastPathComponent): \(error.localizedDescription)")
+            }
         }
+        if let url = currentURL, pendingEdits[url] == nil {
+            savedCRS = working.properties(in: .crs)
+        }
+        guard failures.isEmpty else {
+            errorMessage = "Couldn't save \(failures.joined(separator: "; "))"
+            return false
+        }
+        return true
     }
 
     /// Rereads the sidecar so changes made meanwhile by other apps (rating, labels) are kept, then
     /// writes the `crs:` properties changed here.
-    func saveNow() {
-        saveTask?.cancel()
-        saveTask = nil
-        let crs = working.properties(in: .crs)
-        guard canSave, let sidecars, crs != savedCRS else { return }
-        do {
-            var document = try sidecars.readXMP().map { try XMPDocument(data: $0) } ?? .empty()
-            for key in Set(crs.keys).union(savedCRS.keys) where crs[key] != savedCRS[key] {
-                document[.crs, key] = crs[key]
-            }
-            if document.hasChanges {
-                try sidecars.writeXMP(document.serialized())
-            }
-            savedCRS = crs
-        } catch {
-            errorMessage = "Couldn't save \(sidecars.xmpURL.lastPathComponent): \(error.localizedDescription)"
+    private static func write(_ edit: PendingEdit, to sidecars: Sidecars) throws {
+        let crs = edit.document.properties(in: .crs)
+        guard crs != edit.savedCRS else { return }
+        var document = try sidecars.readXMP().map { try XMPDocument(data: $0) } ?? .empty()
+        for key in Set(crs.keys).union(edit.savedCRS.keys) where crs[key] != edit.savedCRS[key] {
+            document[.crs, key] = crs[key]
+        }
+        if document.hasChanges {
+            try sidecars.writeXMP(document.serialized())
         }
     }
 }

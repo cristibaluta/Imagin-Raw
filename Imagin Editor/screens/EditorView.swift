@@ -4,6 +4,7 @@ struct EditorView: View {
     @Bindable var model: EditorModel
     let library: PresetLibrary
     @AppStorage("showsPresets") private var showsPresets = true
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         HStack(spacing: 0) {
@@ -50,6 +51,13 @@ struct EditorView: View {
 
                 Button("Reset All") { model.resetAll() }
                     .disabled(model.currentURL == nil)
+
+                Button("Done") {
+                    if model.saveAll() { dismissWindow(id: "editor") }
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Save the edits to the photos' XMP sidecars and close (⌘↩). Closing the window discards them.")
             }
         }
     }

@@ -37,10 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        model.close()
-    }
-
     func showOpenPanel() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.rawImage]

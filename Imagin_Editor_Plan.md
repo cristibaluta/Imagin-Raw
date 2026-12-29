@@ -13,7 +13,7 @@ A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Im
 - Opens RAWs from Imagin Raw, Finder or File > Open; previous/next across the opened files.
 - Reads the `.xmp` and `.acr` through related-item file presenters, and renders the user's sliders plus the look (values, curves and RGB table).
 - Sliders: Temperature, Tint, Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance, Saturation, and the four parametric curve regions. Double-click a label to reset; Reset All; `\` toggles the original.
-- Saves to the `.xmp` 0.6 s after the last change, on photo switch and on quit. The sidecar is reread first, so ratings or labels changed meanwhile by Imagin Raw are kept. A sidecar that can't be parsed is never written.
+- Saves only when **Done** is pressed (toolbar, ⌘↩), then closes. Closing the window or quitting discards the edits. Edits of each photo are kept in memory while switching photos, and Done writes all of them. Each sidecar is reread first, so ratings or labels changed meanwhile by Imagin Raw are kept. A sidecar that can't be parsed is never written.
 - Lists the settings it doesn't render ("Not Rendered").
 - Preset library (5.4, first version): File > Import Presets… (⇧⌘I) or the + in the Presets sidebar. Files and folders are copied to `Application Support/Presets` in the container, keeping subfolders; files that aren't presets are skipped and a re-import gets a " 2" suffix. The sidebar lists the folders; clicking a preset applies it, a checkmark marks the current look; Remove Look in the Look section. Show in Finder and Move to Trash in the context menu.
 - The sidecar is edited in memory, so presets can set any `crs:` key; saving writes only the `crs:` keys that changed since the last read or save.
