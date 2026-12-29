@@ -319,6 +319,10 @@ struct MainView: View {
                         }
                     }
                 }
+                if photoApp.bundleIdentifier == ExternalAppManager.builtInEditor?.bundleIdentifier,
+                   appState.externalAppManager.discoveredPhotoApps.count > 1 {
+                    Divider()
+                }
             }
             if !appState.externalAppManager.discoveredPhotoApps.isEmpty {
                 Divider()

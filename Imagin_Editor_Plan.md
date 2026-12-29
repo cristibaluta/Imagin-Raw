@@ -1,8 +1,23 @@
 # Imagin Editor: implementation plan
 
-A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Imagin Raw and selectable from the top-right "Open in" picker. It has basic sliders and filters with a preset library, reads and writes XMP, applies the embedded LUT, and uses SwiftCube for LUT conversion. macOS only, **RAW files only** in v1 (JPEG later, section 8.1).
+A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Imagin Raw and selectable from the top-right "Open in" picker. It has basic sliders and filters with a preset library, reads and writes XMP, and applies the embedded LUT. macOS only, **RAW files only** in v1 (JPEG later, section 8.1).
 
 **Built first:** the SwiftXMP package (`SwiftXMP_Plan.md`). It covers XMP, `.acr` and table parsing and writing (sections 4 and 5.1 here).
+
+## Status
+
+**SwiftXMP** (`../SwiftXMP`): XMP read and patch-in-place write, `crs:Table_<ID>` decode and encode, `.cube` import and export, `DevelopSettings` (the v1 sliders, parametric and point curves), `Look` (read-only), and an `.acr` reader. 133 tests pass.
+
+**Imagin Editor** (target in `Imagin Raw.xcodeproj`, folder `Imagin Editor/`):
+- Embedded in `Imagin Raw.app/Contents/Helpers`, own bundle ID `ro.imagin.raw.editor`, own sandbox. Listed first in the "Open in" picker; with a mixed selection only RAW files go to it.
+- Opens RAWs from Imagin Raw, Finder or File > Open; previous/next across the opened files.
+- Reads the `.xmp` and `.acr` through related-item file presenters, and renders the user's sliders plus the look (values, curves and RGB table).
+- Sliders: Temperature, Tint, Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance, Saturation, and the four parametric curve regions. Double-click a label to reset; Reset All; `\` toggles the original.
+- Saves to the `.xmp` 0.6 s after the last change, on photo switch and on quit. The sidecar is reread first, so ratings or labels changed meanwhile by Imagin Raw are kept. A sidecar that can't be parsed is never written.
+- Lists the settings it doesn't render ("Not Rendered").
+- Tested on `P6031048.ORF` with the Kodak Ultramax look: values, look and table load, and opening without edits leaves the `.xmp` byte-identical.
+
+**Not done yet:** calibration (everything rendered is an uncalibrated Core Image approximation), look Amount editing and applying looks, writing `.acr`, preset library, gamut "extend", histogram, zoom and pan, undo, export, thumbnails in Imagin Raw.
 
 ## 0. Read this first
 
@@ -14,7 +29,6 @@ A small Adobe Camera Raw (ACR) style editor, shipped as a separate app inside Im
 - "Filters" means look profiles like your `Polaroid_690_muted_profile.xmp` (section 5.0), plus presets and plain `.cube` files.
 - The match target is the current ACR process version (`crs:ProcessVersion`, the "2012" slider set).
 - You have an Adobe licence for producing reference renders.
-- The zip had no Xcode project, so target and package steps below are written generically. Nothing here has been built or run.
 
 ## 1. What the current code gives us
 
@@ -35,14 +49,14 @@ Imagin Raw.app
 └── Contents/Helpers/Imagin Editor.app      (own bundle ID, own sandbox)
 
 Swift packages
-  SwiftXMP      XMP and .acr read/write, settings model, Adobe tables   (macOS + iOS)
-  EditRender    Core Image / Metal pipeline, SwiftCube       (depends on SwiftXMP)
+  SwiftXMP      XMP and .acr read/write, settings model, Adobe tables, .cube   (macOS + iOS)
+  EditRender    Core Image / Metal pipeline                  (depends on SwiftXMP; from M7)
 
 Imagin Raw      links both (to show edits in thumbnails and previews)
 Imagin Editor   links both + SwiftUI interface
 ```
 
-One render code path for both apps, so a thumbnail never disagrees with the editor.
+One render code path for both apps, so a thumbnail never disagrees with the editor. **For now** the render code lives in the editor target (`Imagin Editor/render/`); it moves to `EditRender` when Imagin Raw needs it for thumbnails (M7).
 
 `DevelopSettings` is the single source of truth: a `Codable` struct with one optional field per supported `crs:` key, plus the selected look. UI, XMP and renderer all use it.
 
@@ -139,11 +153,20 @@ It is a **look profile** (`crs:PresetType="Look"`, process version 11.0), not a 
 
 **This file contains only the look table.** The 52-byte header, the 188,946-byte table block and 2 padding bytes make up all 189,000 bytes. It has no slider values or masks; those settings are in the `.xmp`. It was created because a look with a table was applied. Adobe also uses `.acr` for other large data, such as AI masks, so other files may hold more. Moving basic sliders alone should not need one (confirm with a slider-only save).
 
-The block is byte for byte what the preset's base85 text decodes to. Files with several tables, or with masks, may be laid out differently; get examples before relying on the header fields.
+The block is byte for byte what the preset's base85 text decodes to.
 
-Therefore v1 must **read `.acr`** to show a look from a sidecar, and **write it** when applying one. Keep any entries it does not understand, and check that Camera Raw opens what we write. Imagin Raw already moves, renames and trashes `.acr` with its photo.
+**Verified on more files** from `~/Pictures` (read by `ACRFile` in SwiftXMP):
+- The bytes at 8 are the RAW type (`ORF\0`); they are zero in Adobe's own `Previous.acr`.
+- The uint32 at 12 is the **entry count**. From offset 20 there is one 32-byte record per entry: MD5 (16 bytes), uint64 length, uint64 offset. The first block starts after the records (`P9030502.acr` has 4 entries, first block at 0x94 = 20 + 4 × 32).
+- Each block is a uint32 uncompressed size and a zlib stream, followed by padding.
+- Most files have one entry, the look table. The extra entries are probably masks; they are not decoded yet.
+- Camera Raw 14 still kept tables in the XMP as `crs:Table_<ID>`; newer versions put them in the `.acr`. The editor looks in the XMP first, then the `.acr`.
+
+Therefore v1 must **read `.acr`** (done) to show a look from a sidecar, and **write it** (not done) when applying one. Keep any entries it does not understand, and check that Camera Raw opens what we write. Imagin Raw already moves, renames and trashes `.acr` with its photo.
 
 **How a look behaves:** its values apply underneath the user's sliders, which stay where they are, and one Amount control sets its strength. So the renderer keeps two layers, user settings and look settings. Measure in ACR how the layers combine and what Amount scales.
+
+**Current assumption in the editor** (to measure): the look's slider values are added to the user's, scaled by Amount; the look's curves run after the user's, blended by Amount; the table's amount is Amount × `crs:RGBTableAmount`, clamped to the table's range.
 
 ### 5.1 Adobe table inside XMP
 
@@ -167,21 +190,16 @@ The look references a table by fingerprint (`crs:RGBTable="<id>"`); the data is 
 
 Index the table by the MD5 of the record (see 5.0), and cap the decompressed size. Use the SDK under Adobe's licence file that ships with it.
 
-### 5.2 Conversion with SwiftCube
+### 5.2 Conversion to Core Image
 
-SwiftCube parses `.cube` data and returns a `CIColorCubeWithColorSpace` filter. So:
-
-- `.cube` file → `SC3DLut(fileData:)` → `ciFilter()`
-- Adobe table → decode → generate `.cube` text in memory → same path
+**SwiftCube is not needed.** SwiftXMP already parses and writes `.cube` (`RGBTable(cube:)`, `cubeData(title:)`), so both Adobe tables and `.cube` files become an `RGBTable`. The editor builds the `CIColorCubeWithColorSpace` data from it directly (`LookCube.swift`).
 
 Things to get right:
-- **Order:** `.cube` varies **red fastest**; Adobe's loop varies **blue fastest**. Transpose, or colours come out swapped.
-- **Colour space:** `ciFilter()` sets Device RGB. Replace it with the space matching the table's primaries and gamma (ProPhoto with sRGB gamma needs a custom `CGColorSpace`).
-- **Unsupported input:** SwiftCube rejects 1D tables and `DOMAIN_MIN` / `DOMAIN_MAX`, even when they are the default 0 and 1. Strip default domain lines first; rescale or reject others; expand or separately handle 1D Adobe tables.
-- **Gamut "extend"** (used by your file): a cube filter clamps its input. Use `out = lut(clip(x)) + (x - clip(x))`, which needs a small custom kernel.
-- **Amount:** `out = input + amount × (lut - input)`, clamped to the table's min/max (`crs:RGBTableAmount`, 1.0 if absent as in your file; also the look's `crs:Amount`).
-- **Cache** the built filter by fingerprint.
-- **Which SwiftCube:** prefer the [eerimoq fork](https://github.com/eerimoq/SwiftCube) (updated September 2026, no dependencies, checks the entry count) over the [original](https://github.com/ronan18/SwiftCube) (depends on BinaryCodable, prints debug output). Both are MIT. Pin a commit.
+- **Order:** Core Image varies **red fastest**; Adobe's loop varies **blue fastest**. Transposed when building the cube. Done.
+- **Colour space:** the space matching the table's primaries and gamma. Named spaces where they exist (sRGB, Adobe RGB, ROMM, Display P3, Rec. 2020 and the linear variants); otherwise a calibrated space with a pure gamma, which is approximate for sRGB and Rec. 2020 curves. Done.
+- **Gamut "extend"** (used by your file): a cube filter clamps its input. Use `out = lut(clip(x)) + (x - clip(x))`, which needs a small custom kernel. **Not done**: values are clipped.
+- **Amount:** `out = input + amount × (lut - input)`, clamped to the table's min/max (`crs:RGBTableAmount`, 1.0 if absent as in your file; also the look's `crs:Amount`). Done, baked into the cube data.
+- **Cache** the built cube by table ID and amount. Done.
 
 ### 5.3 Filters in the UI
 
@@ -240,6 +258,19 @@ Implementation:
 - One shared `CIContext`; draw into an `MTKView`.
 - Render a screen-sized proxy while dragging, full resolution when idle or zoomed. Scale blur radii with image size so proxy and export match.
 - Aim for under 33 ms per frame while dragging.
+
+**What the editor does today** (`Imagin Editor/render/`), stock Core Image only, uncalibrated:
+
+| Step | Filter |
+|---|---|
+| Decode, Exposure, WB | `CIRAWFilter` (`exposure`; `neutralTemperature`/`neutralTint` only when WB is not As Shot, using ACR's numbers as-is although the scales differ) |
+| Shadows, negative Highlights | `CIHighlightShadowAdjust`, radius 1% of the long edge |
+| Blacks, Whites, Contrast, positive Highlights, parametric and point curves, look curves | One 1024-sample curve per channel, built on the CPU (`ToneCurves.swift`), applied with `CIColorCurves` in sRGB |
+| Vibrance, Saturation | `CIVibrance`, `CIColorControls` |
+| Look table | `CIColorCubeWithColorSpace` |
+| Output | `CGImage` in Display P3, long edge = preview size rounded up to 512 px |
+
+Rendering runs on an actor; while a frame renders, further changes collapse into one more frame. Point curves use a monotone cubic, which may differ slightly from ACR's spline. The curve shapes are placeholders to replace with fitted ones in Phase 4.
 
 ## 7. Phase 4: calibration (the "same effect" work)
 
@@ -302,20 +333,22 @@ Keep `DevelopSettings` and the render input independent of RAW so this can be ad
 
 **Done when:** choosing "Imagin Editor" in the picker and double-clicking a RAW opens it, moving a slider writes the sidecar, the grid thumbnail updates, and ACR opens the same file with the same slider values.
 
+**Status:** steps 1–4 are done (Copy Files phase "Embed Helpers" with `CodeSignOnCopy`, target dependency and embed filtered to macOS). Writing a **new** `.xmp` through the related-item presenter still needs a test in a sandboxed build. Step 5 is not started.
+
 ## 10. Order and milestones
 
-| # | Milestone | Depends on |
-|---|---|---|
-| X0–X7 | SwiftXMP package (see its plan) | — |
-| M0 | Harness, references, decoder decision, one decoded table | — |
-| M1 | Editor settings wired to SwiftXMP | X0–X7, M0 |
-| M2 | Editor app opens from the picker and shows a RAW | — |
-| M3 | Exposure, WB, Saturation live, saved to XMP | M1, M2 |
-| M4 | Remaining sliders | M3 |
-| M5 | Filters: look profiles (tables and curves) and `.cube` | M1, M3 |
-| M5b | Preset library: import and manage | M5, M2 |
-| M6 | Calibration to agreed limits | M4, M5 |
-| M7 | Thumbnails reflect edits, export, release checks | M6 |
+| # | Milestone | Depends on | Status |
+|---|---|---|---|
+| X0–X7 | SwiftXMP package (see its plan) | — | X0–X3, X5 done; X4 develop settings and looks done; X6 `.acr` reading done |
+| M0 | Harness, references, decoder decision, one decoded table | — | Table decoded; harness and references not started |
+| M1 | Editor settings wired to SwiftXMP | X0–X7, M0 | Done |
+| M2 | Editor app opens from the picker and shows a RAW | — | Done |
+| M3 | Exposure, WB, Saturation live, saved to XMP | M1, M2 | Done (uncalibrated) |
+| M4 | Remaining sliders | M3 | Done (uncalibrated) |
+| M5 | Filters: look profiles (tables and curves) and `.cube` | M1, M3 | Rendering looks from sidecars done; applying looks and `.cube` not started |
+| M5b | Preset library: import and manage | M5, M2 | Not started |
+| M6 | Calibration to agreed limits | M4, M5 | Not started |
+| M7 | Thumbnails reflect edits, export, release checks | M6 | Not started |
 
 Test sandbox and signing early (M2), with a notarized or App Store style build, not only from Xcode.
 
@@ -345,4 +378,3 @@ Test sandbox and signing early (M2), with a notarized or App Store style build, 
 - [DNG SDK `dng_big_table` (mirror)](https://github.com/Fimagena/raw2dng/blob/master/libdng/dng-sdk/source/dng_big_table.h)
 - [Adobe XMP `crs` namespace](https://github.com/adobe/xmp-docs/blob/master/XMPNamespaces/crs.md) (ranges for Temperature, Tint and Saturation; it does not list the 2012 sliders, so verify those ranges in ACR)
 - [Apple `CIRAWFilter`](https://developer.apple.com/documentation/coreimage/cirawfilter)
-- [SwiftCube](https://github.com/ronan18/SwiftCube) and the [eerimoq fork](https://github.com/eerimoq/SwiftCube)

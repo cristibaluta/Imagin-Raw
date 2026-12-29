@@ -11,10 +11,37 @@
 		56470CAA2F651AF800D86EA6 /* RCPreferences in Frameworks */ = {isa = PBXBuildFile; productRef = 56470CA92F651AF800D86EA6 /* RCPreferences */; };
 		6D5B10BD2FCA18390001BC86 /* RCLog in Frameworks */ = {isa = PBXBuildFile; productRef = 6D5B10BC2FCA18390001BC86 /* RCLog */; };
 		6DF4B9F730CC64B70069747D /* LibRaw in Frameworks */ = {isa = PBXBuildFile; productRef = 6DF4B9F630CC64B70069747D /* LibRaw */; };
+		ED1700012FB0000100AA0001 /* SwiftXMP in Frameworks */ = {isa = PBXBuildFile; productRef = ED1700022FB0000100AA0001 /* SwiftXMP */; };
+		ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */ = {isa = PBXBuildFile; fileRef = ED1700042FB0000100AA0001 /* Imagin Editor.app */; platformFilter = macos; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		ED17000A2FB0000100AA0001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56470BCC2F65188700D86EA6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED17000C2FB0000100AA0001;
+			remoteInfo = "Imagin Editor";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		ED1700092FB0000100AA0001 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		56470BD42F65188700D86EA6 /* Imagin Raw.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Imagin Raw.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED1700042FB0000100AA0001 /* Imagin Editor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Imagin Editor.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -36,6 +63,11 @@
 			path = "Imagin Raw";
 			sourceTree = "<group>";
 		};
+		ED1700052FB0000100AA0001 /* Imagin Editor */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Imagin Editor";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -50,6 +82,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ED1700062FB0000100AA0001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ED1700012FB0000100AA0001 /* SwiftXMP in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -57,6 +97,7 @@
 			isa = PBXGroup;
 			children = (
 				56470BD62F65188700D86EA6 /* Imagin Raw */,
+				ED1700052FB0000100AA0001 /* Imagin Editor */,
 				56470BD52F65188700D86EA6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -65,6 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				56470BD42F65188700D86EA6 /* Imagin Raw.app */,
+				ED1700042FB0000100AA0001 /* Imagin Editor.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,10 +121,12 @@
 				56470BD02F65188700D86EA6 /* Sources */,
 				56470BD12F65188700D86EA6 /* Frameworks */,
 				56470BD22F65188700D86EA6 /* Resources */,
+				ED1700092FB0000100AA0001 /* Embed Helpers */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ED17000B2FB0000100AA0001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				56470BD62F65188700D86EA6 /* Imagin Raw */,
@@ -98,6 +142,29 @@
 			productReference = 56470BD42F65188700D86EA6 /* Imagin Raw.app */;
 			productType = "com.apple.product-type.application";
 		};
+		ED17000C2FB0000100AA0001 /* Imagin Editor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Editor" */;
+			buildPhases = (
+				ED1700072FB0000100AA0001 /* Sources */,
+				ED1700062FB0000100AA0001 /* Frameworks */,
+				ED1700082FB0000100AA0001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				ED1700052FB0000100AA0001 /* Imagin Editor */,
+			);
+			name = "Imagin Editor";
+			packageProductDependencies = (
+				ED1700022FB0000100AA0001 /* SwiftXMP */,
+			);
+			productName = "Imagin Editor";
+			productReference = ED1700042FB0000100AA0001 /* Imagin Editor.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -109,6 +176,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					56470BD32F65188700D86EA6 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+					ED17000C2FB0000100AA0001 = {
 						CreatedOnToolsVersion = 16.4;
 					};
 				};
@@ -134,12 +204,20 @@
 			projectRoot = "";
 			targets = (
 				56470BD32F65188700D86EA6 /* Imagin Raw */,
+				ED17000C2FB0000100AA0001 /* Imagin Editor */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		56470BD22F65188700D86EA6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ED1700082FB0000100AA0001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -156,7 +234,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ED1700072FB0000100AA0001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		ED17000B2FB0000100AA0001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = macos;
+			target = ED17000C2FB0000100AA0001 /* Imagin Editor */;
+			targetProxy = ED17000A2FB0000100AA0001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		56470BDE2F65188900D86EA6 /* Debug */ = {
@@ -375,6 +469,66 @@
 			};
 			name = Release;
 		};
+		ED17000E2FB0000100AA0001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Imagin Editor/Imagin_Editor.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 9;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = 5NHDC5EV44;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Imagin-Editor-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Editor";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.imagin.raw.editor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		ED17000F2FB0000100AA0001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Imagin Editor/Imagin_Editor.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 9;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = 5NHDC5EV44;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Imagin-Editor-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Editor";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.imagin.raw.editor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -392,6 +546,15 @@
 			buildConfigurations = (
 				56470BE12F65188900D86EA6 /* Debug */,
 				56470BE22F65188900D86EA6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Editor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ED17000E2FB0000100AA0001 /* Debug */,
+				ED17000F2FB0000100AA0001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -434,6 +597,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		5D0A11C22FA0000100AA0001 /* SwiftXMP */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SwiftXMP;
+		};
+		ED1700022FB0000100AA0001 /* SwiftXMP */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SwiftXMP;
 		};

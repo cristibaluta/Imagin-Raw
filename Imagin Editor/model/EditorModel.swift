@@ -1,0 +1,267 @@
+import AppKit
+import Observation
+import SwiftXMP
+import UniformTypeIdentifiers
+
+/// The photos sent to the editor, the current photo's settings, rendering and saving.
+@MainActor
+@Observable
+final class EditorModel {
+    private(set) var photos: [URL] = []
+    private(set) var index = 0
+    /// The user's develop settings; change them with `update(_:)`.
+    private(set) var settings = DevelopSettings()
+    private(set) var look: Look?
+    /// The look references a table that is in neither the XMP nor the `.acr` file.
+    private(set) var isLookTableMissing = false
+    /// Settings in the sidecar that change the image but aren't rendered.
+    private(set) var unsupportedKeys: [String] = []
+    private(set) var image: CGImage?
+    private(set) var isLoading = false
+    private(set) var errorMessage: String?
+    /// White balance shown while it is As Shot: Camera Raw's value from the XMP when there is one,
+    /// otherwise Core Image's.
+    private(set) var asShotTemperature = 5000
+    private(set) var asShotTint = 0
+
+    /// Shows the photo without edits or look.
+    var showsOriginal = false {
+        didSet { if showsOriginal != oldValue { scheduleRender() } }
+    }
+
+    @ObservationIgnored private let engine = RenderEngine()
+    @ObservationIgnored private var sidecars: Sidecars?
+    @ObservationIgnored private var lookTable: RGBTable?
+    /// False when the sidecar exists but couldn't be read: saving would overwrite it.
+    @ObservationIgnored private var canSave = false
+    @ObservationIgnored private var savedSettings = DevelopSettings()
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var isRawLoaded = false
+    @ObservationIgnored private var isAsShotFromXMP = false
+    @ObservationIgnored private var isRendering = false
+    @ObservationIgnored private var needsRender = false
+    @ObservationIgnored private var renderLongEdge: CGFloat = 2048
+
+    var currentURL: URL? {
+        photos.indices.contains(index) ? photos[index] : nil
+    }
+
+    var title: String {
+        guard let currentURL else { return "Imagin Editor" }
+        return photos.count > 1
+            ? "\(currentURL.lastPathComponent) (\(index + 1) of \(photos.count))"
+            : currentURL.lastPathComponent
+    }
+
+    var isCustomWhiteBalance: Bool {
+        guard let mode = settings.whiteBalance else { return false }
+        return mode != "As Shot"
+    }
+
+    var temperature: Int {
+        isCustomWhiteBalance ? settings.temperature ?? asShotTemperature : asShotTemperature
+    }
+
+    var tint: Int {
+        isCustomWhiteBalance ? settings.tint ?? asShotTint : asShotTint
+    }
+
+    // MARK: - Opening
+
+    func open(_ urls: [URL]) {
+        let raws = urls.filter { url in
+            (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .rawImage)
+                ?? UTType(filenameExtension: url.pathExtension)?.conforms(to: .rawImage) ?? false
+        }
+        guard !raws.isEmpty else {
+            errorMessage = "Imagin Editor opens RAW photos only."
+            return
+        }
+        saveNow()
+        photos = raws
+        index = 0
+        loadCurrent()
+    }
+
+    func showPhoto(offset: Int) {
+        let next = index + offset
+        guard photos.indices.contains(next) else { return }
+        saveNow()
+        index = next
+        loadCurrent()
+    }
+
+    func close() {
+        saveNow()
+    }
+
+    private func loadCurrent() {
+        guard let url = currentURL else { return }
+        generation += 1
+        let generation = generation
+        image = nil
+        errorMessage = nil
+        isLoading = true
+        isRawLoaded = false
+        showsOriginal = false
+
+        let sidecars = Sidecars(photoURL: url)
+        self.sidecars = sidecars
+        var document: XMPDocument?
+        do {
+            document = try sidecars.readXMP().map { try XMPDocument(data: $0) }
+            canSave = true
+        } catch {
+            canSave = false
+            errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
+        }
+        settings = document?.develop ?? DevelopSettings()
+        savedSettings = settings
+        look = document?.look
+        unsupportedKeys = (document?.unsupportedDevelopKeys ?? [])
+            + (look?.unsupportedParameters.map { "Look: \($0)" } ?? [])
+        lookTable = nil
+        isLookTableMissing = false
+        if let id = look?.rgbTableID {
+            lookTable = findTable(id: id, in: document, sidecars: sidecars)
+            isLookTableMissing = lookTable == nil
+        }
+
+        Task {
+            do {
+                let info = try await engine.load(url)
+                guard generation == self.generation else { return }
+                isAsShotFromXMP = !isCustomWhiteBalance && settings.temperature != nil
+                asShotTemperature = isAsShotFromXMP ? settings.temperature ?? 0 : Int(info.temperature.rounded())
+                asShotTint = isAsShotFromXMP ? settings.tint ?? 0 : Int(info.tint.rounded())
+                isRawLoaded = true
+                scheduleRender()
+            } catch {
+                guard generation == self.generation else { return }
+                isLoading = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Camera Raw 14 keeps tables in the XMP (`crs:Table_<ID>`), newer versions in the `.acr` file.
+    private func findTable(id: String, in document: XMPDocument?, sidecars: Sidecars) -> RGBTable? {
+        if let table = try? document?.rgbTable(id: id) { return table }
+        guard let data = try? sidecars.readACR(), let acr = try? ACRFile(data: data) else { return nil }
+        return try? acr.rgbTable(id: id)
+    }
+
+    // MARK: - Editing
+
+    func update(_ change: (inout DevelopSettings) -> Void) {
+        var new = settings
+        change(&new)
+        guard new != settings else { return }
+        settings = new
+        scheduleRender()
+        scheduleSave()
+    }
+
+    func setWhiteBalance(temperature: Int, tint: Int) {
+        update {
+            $0.whiteBalance = "Custom"
+            $0.temperature = temperature
+            $0.tint = tint
+        }
+    }
+
+    func resetWhiteBalance() {
+        update {
+            $0.whiteBalance = "As Shot"
+            // Core Image's numbers are on another scale; leave them out and let Camera Raw fill them.
+            $0.temperature = isAsShotFromXMP ? asShotTemperature : nil
+            $0.tint = isAsShotFromXMP ? asShotTint : nil
+        }
+    }
+
+    /// Sliders back to zero and curves to linear. Keys absent from the file stay absent.
+    func resetAll() {
+        resetWhiteBalance()
+        update {
+            if $0.exposure != nil { $0.exposure = 0 }
+            let ints: [WritableKeyPath<DevelopSettings, Int?>] = [
+                \.contrast, \.highlights, \.shadows, \.whites, \.blacks, \.vibrance, \.saturation,
+                \.parametricShadows, \.parametricDarks, \.parametricLights, \.parametricHighlights
+            ]
+            for path in ints where $0[keyPath: path] != nil {
+                $0[keyPath: path] = 0
+            }
+            let curves: [WritableKeyPath<DevelopSettings, ToneCurve?>] = [
+                \.toneCurve, \.toneCurveRed, \.toneCurveGreen, \.toneCurveBlue
+            ]
+            for path in curves where $0[keyPath: path] != nil {
+                $0[keyPath: path] = .linear
+            }
+        }
+    }
+
+    // MARK: - Rendering
+
+    /// Called with the preview's size in pixels. Renders at that size, in steps of 512 so a window
+    /// resize doesn't decode the RAW again for every pixel.
+    func previewSizeChanged(_ size: CGSize) {
+        let edge = max(1024, (max(size.width, size.height) / 512).rounded(.up) * 512)
+        guard edge != renderLongEdge else { return }
+        renderLongEdge = edge
+        scheduleRender()
+    }
+
+    private var recipe: RenderRecipe {
+        guard !showsOriginal else { return .original }
+        return RenderRecipe(develop: settings, look: look, lookTable: lookTable, lookTableID: look?.rgbTableID)
+    }
+
+    /// Latest wins: while a frame renders, further changes collapse into one more frame.
+    private func scheduleRender() {
+        guard isRawLoaded else { return }
+        needsRender = true
+        guard !isRendering else { return }
+        isRendering = true
+        Task {
+            while needsRender {
+                needsRender = false
+                let generation = generation
+                let rendered = await engine.render(recipe, longEdge: renderLongEdge)
+                guard generation == self.generation else { continue }
+                if let rendered { image = rendered.cgImage }
+                isLoading = false
+            }
+            isRendering = false
+        }
+    }
+
+    // MARK: - Saving
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+
+    /// Rereads the sidecar so changes made meanwhile by other apps (rating, labels) are kept, then
+    /// writes the develop settings that changed.
+    func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard canSave, let sidecars, settings != savedSettings else { return }
+        do {
+            var document = try sidecars.readXMP().map { try XMPDocument(data: $0) } ?? .empty()
+            document.develop = settings
+            if document.hasChanges {
+                try sidecars.writeXMP(document.serialized())
+            }
+            savedSettings = settings
+        } catch {
+            errorMessage = "Couldn't save \(sidecars.xmpURL.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+}
