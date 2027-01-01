@@ -27,15 +27,25 @@ static float llStep(float low, float high, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
+/// 0 below `low`, then bending into a straight line of slope 1 from `high` on.
+static float llRamp(float low, float high, float x) {
+    if (x <= low) return 0.0f;
+    if (x >= high) return x - 0.5f * (low + high);
+    return (x - low) * (x - low) / (2.0f * (high - low));
+}
+
 /// What the sliders do to a large flat area `ev` stops from middle grey. The identity at 0.
-/// Shadows never touches values above middle grey, Highlights never below half a stop under it.
+/// Shadows never touches values above middle grey, Highlights never below one stop under it.
+/// Negative Highlights has no ceiling: the brighter an area, the further it comes down.
 /// Monotone for every slider combination.
 static float llTone(float ev, float shadows, float highlights) {
     float shadowStops = shadows > 0.0f ? 2.2f : 1.5f;
-    float highlightStops = highlights > 0.0f ? 1.0f : 2.0f;
+    // -100 keeps a fifth of the contrast above the knee.
+    float highlightShift = highlights < 0.0f ? 0.8f * llRamp(-1.0f, 0.5f, ev)
+                                             : llStep(-0.5f, 3.0f, ev);
     return ev
         + shadows * shadowStops * (1.0f - llStep(-5.0f, 0.0f, ev))
-        + highlights * highlightStops * llStep(-0.5f, 3.0f, ev);
+        + highlights * highlightShift;
 }
 
 // MARK: - Pyramid helpers
