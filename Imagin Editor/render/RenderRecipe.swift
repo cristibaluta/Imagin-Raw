@@ -8,6 +8,8 @@ struct RenderRecipe: Sendable {
     /// The look's table, loaded from the XMP or the `.acr` file. `lookTableID` keys the engine's cache.
     var lookTable: RGBTable?
     var lookTableID: String?
+    /// Used for JPEGs only; a RAW takes its white balance from `develop`.
+    var jpegWhiteBalance = RelativeWhiteBalance()
 
     /// The photo as shot: no edits, no look.
     static let original = RenderRecipe()

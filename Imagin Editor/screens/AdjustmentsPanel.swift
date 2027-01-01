@@ -53,18 +53,28 @@ struct AdjustmentsPanel: View {
     private var whiteBalance: some View {
         section("White Balance") {
             HStack {
-                Text(model.isCustomWhiteBalance ? model.settings.whiteBalance ?? "Custom" : "As Shot")
+                Text(whiteBalanceName)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("As Shot") { model.resetWhiteBalance() }
                     .controlSize(.small)
                     .disabled(!model.isCustomWhiteBalance)
             }
-            AdjustmentSlider(title: "Temperature", value: temperature, range: log(2000)...log(50000),
-                             defaultValue: log(Double(model.asShotTemperature))) { "\(Int(exp($0).rounded()))" }
-            AdjustmentSlider(title: "Tint", value: tint, range: -150...150,
-                             defaultValue: Double(model.asShotTint), format: Self.signedText)
+            if model.isJPEG {
+                AdjustmentSlider(title: "Temperature", value: relativeTemperature, range: -100...100,
+                                 format: Self.signedText)
+            } else {
+                AdjustmentSlider(title: "Temperature", value: temperature, range: log(2000)...log(50000),
+                                 defaultValue: log(Double(model.asShotTemperature))) { "\(Int(exp($0).rounded()))" }
+            }
+            AdjustmentSlider(title: "Tint", value: tint, range: model.isJPEG ? -100...100 : -150...150,
+                             defaultValue: Double(model.isJPEG ? 0 : model.asShotTint), format: Self.signedText)
         }
+    }
+
+    private var whiteBalanceName: String {
+        guard model.isCustomWhiteBalance else { return "As Shot" }
+        return model.isJPEG ? "Custom" : model.settings.whiteBalance ?? "Custom"
     }
 
     private func lookSection(_ look: Look) -> some View {
@@ -157,12 +167,20 @@ struct AdjustmentsPanel: View {
         }
     }
 
+    private var relativeTemperature: Binding<Double> {
+        Binding {
+            Double(model.temperature)
+        } set: { value in
+            model.setWhiteBalance(temperature: Int(value.rounded()), tint: model.tint)
+        }
+    }
+
     private var tint: Binding<Double> {
         Binding {
             Double(model.tint)
         } set: { value in
             let rounded = Int(value.rounded())
-            guard rounded != model.tint || !model.isCustomWhiteBalance else { return }
+            guard rounded != model.tint || !(model.isCustomWhiteBalance || model.isJPEG) else { return }
             model.setWhiteBalance(temperature: model.temperature, tint: rounded)
         }
     }

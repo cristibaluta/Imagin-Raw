@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showOpenPanel() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.rawImage]
+        panel.allowedContentTypes = [.rawImage, .jpeg]
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
         model.open(panel.urls)

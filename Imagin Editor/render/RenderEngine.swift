@@ -5,10 +5,8 @@ import Metal
 import os
 import SwiftXMP
 
-struct RawInfo: Sendable {
-    /// Before orientation.
-    let nativeSize: CGSize
-    /// Core Image's as-shot white balance. Not on Camera Raw's scale.
+struct PhotoInfo: Sendable {
+    /// Core Image's as-shot white balance of a RAW. Not on Camera Raw's scale. 0 for a JPEG.
     let temperature: Double
     let tint: Double
 }
@@ -31,7 +29,7 @@ enum RenderError: LocalizedError {
     }
 }
 
-/// Renders recipes, one at a time. The decoded RAW and the local tone result are kept in GPU
+/// Renders recipes, one at a time. The decoded photo and the local tone result are kept in GPU
 /// memory, so a slider only reruns its own step and the ones after it.
 ///
 /// Pipeline, uncalibrated against Camera Raw; stock Core Image except for `LocalToneFilter`:
@@ -39,6 +37,8 @@ enum RenderError: LocalizedError {
 /// → `BaseCurve` (Apple's default look) → `CIColorCurves`
 /// (blacks, whites, contrast, curves) → `CIVibrance` → `CIColorControls` (saturation)
 /// → `CIColorCubeWithColorSpace` (the look's table) → mask overlays.
+///
+/// A JPEG enters through `JPEGSource` instead of `CIRAWFilter` and has no `BaseCurve`.
 actor RenderEngine {
     /// Everything the decoder's output depends on, besides the photo.
     private struct DecodeKey: Equatable {
@@ -51,6 +51,20 @@ actor RenderEngine {
         let masks: Int
     }
 
+    private enum Source {
+        case raw(CIRAWFilter)
+        case jpeg(JPEGSource)
+
+        /// The long edge at scale 1. For a RAW, before orientation.
+        var longEdge: CGFloat {
+            let size = switch self {
+            case .raw(let filter): filter.nativeSize
+            case .jpeg(let jpeg): jpeg.size
+            }
+            return max(size.width, size.height)
+        }
+    }
+
     /// Decoded pixels, one entry per render size: draft, preview and full resolution.
     private var decoded: [Float: (key: DecodeKey, texture: MTLTexture, image: CIImage)] = [:]
     private let log = Logger(subsystem: "ImaginEditor", category: "render")
@@ -58,7 +72,7 @@ actor RenderEngine {
     private var toned: (key: ToneKey, output: LocalToneFilter.Output)?
     private let localTone: LocalToneFilter?
     private let context: CIContext
-    private var raw: CIRAWFilter?
+    private var source: Source?
     private var baseCurve: BaseCurve?
     private var fullSize = CGSize.zero
     private var asShot: (temperature: Float, tint: Float) = (5000, 0)
@@ -74,21 +88,30 @@ actor RenderEngine {
             ?? CIContext(options: options)
     }
 
-    func load(_ url: URL) throws -> RawInfo {
-        raw = nil
+    func load(_ url: URL) throws -> PhotoInfo {
+        source = nil
+        baseCurve = nil
         decoded = [:]
         toned = nil
         guard localTone != nil else { throw RenderError.metalUnavailable }
+
+        if url.isJPEG {
+            guard let jpeg = JPEGSource(url: url) else { throw RenderError.unsupportedFile(url) }
+            source = .jpeg(jpeg)
+            asShot = (0, 0)
+            fullSize = jpeg.size
+            return PhotoInfo(temperature: 0, tint: 0)
+        }
+
         guard let filter = CIRAWFilter(imageURL: url) else { throw RenderError.unsupportedFile(url) }
-        raw = filter
+        source = .raw(filter)
         asShot = (filter.neutralTemperature, filter.neutralTint)
         baseCurve = decodeFlat(filter)
         // Asked of the decoder once, without computing pixels, so every render size reports the same.
         filter.scaleFactor = 1
         fullSize = filter.outputImage?.extent.size ?? filter.nativeSize
-        return RawInfo(nativeSize: filter.nativeSize,
-                       temperature: Double(filter.neutralTemperature),
-                       tint: Double(filter.neutralTint))
+        return PhotoInfo(temperature: Double(filter.neutralTemperature),
+                         tint: Double(filter.neutralTint))
     }
 
     /// Switches the decoder to flat, unclipped, linear output and measures the curve that leads
@@ -106,19 +129,27 @@ actor RenderEngine {
     }
 
     func render(_ recipe: RenderRecipe, longEdge: CGFloat, masks: ToneMasks = []) -> RenderedImage? {
-        guard let raw else { return nil }
+        guard let source else { return nil }
         let adjustments = recipe.adjustments
-        let native = max(raw.nativeSize.width, raw.nativeSize.height)
-        let scale = Float(min(1, longEdge / max(native, 1)))
-        // Camera Raw's Kelvin and tint scales differ from Core Image's; used as-is for now.
-        let whiteBalance = recipe.customWhiteBalance
-        let key = DecodeKey(scale: scale,
+        let scale = Float(min(1, longEdge / max(source.longEdge, 1)))
+        let key: DecodeKey
+        switch source {
+        case .raw:
+            // Camera Raw's Kelvin and tint scales differ from Core Image's; used as-is for now.
+            let whiteBalance = recipe.customWhiteBalance
+            key = DecodeKey(scale: scale,
                             temperature: whiteBalance.map { Float($0.temperature) } ?? asShot.temperature,
                             tint: whiteBalance.map { Float($0.tint) } ?? asShot.tint)
+        case .jpeg:
+            // Kelvin values, from a preset for example, don't apply to a JPEG.
+            key = DecodeKey(scale: scale,
+                            temperature: Float(recipe.jpegWhiteBalance.temperature),
+                            tint: Float(recipe.jpegWhiteBalance.tint))
+        }
 
         let clock = ContinuousClock()
         let start = clock.now
-        guard var image = decode(raw, key) else { return nil }
+        guard var image = decode(source, key) else { return nil }
         let extent = image.extent
         let decodeTime = clock.now - start
 
@@ -204,14 +235,21 @@ actor RenderEngine {
     }
 
     /// The decoder's output for `key`, from GPU memory when nothing it depends on has changed.
-    private func decode(_ raw: CIRAWFilter, _ key: DecodeKey) -> CIImage? {
+    private func decode(_ source: Source, _ key: DecodeKey) -> CIImage? {
         let size = key.scale
         if let entry = decoded[size], entry.key == key { return entry.image }
 
-        raw.scaleFactor = key.scale
-        raw.neutralTemperature = key.temperature
-        raw.neutralTint = key.tint
-        guard let output = raw.outputImage else { return nil }
+        let output: CIImage
+        switch source {
+        case .raw(let filter):
+            filter.scaleFactor = key.scale
+            filter.neutralTemperature = key.temperature
+            filter.neutralTint = key.tint
+            guard let decodedRAW = filter.outputImage else { return nil }
+            output = decodedRAW
+        case .jpeg(let jpeg):
+            output = jpeg.image(scale: key.scale, temperature: key.temperature, tint: key.tint)
+        }
 
         let extent = output.extent
         let width = Int(extent.width), height = Int(extent.height)

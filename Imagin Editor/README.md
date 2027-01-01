@@ -22,13 +22,24 @@ slider / preset
 
 Nothing is written to disk while you edit. **Done** writes only the changed `crs:` properties to the `.xmp` sidecar. The RAW file is never modified.
 
+## JPEGs
+
+A JPEG enters the same pipeline with these differences:
+
+- `JPEGSource` replaces step 1: upright, scaled, and converted to linear by Core Image.
+- There is no base curve (step 3). The camera's tone curve is already in the file.
+- Temperature and Tint are relative (-100 to 100) and applied with `CITemperatureAndTint`.
+- Edits are kept in memory only. No sidecar is read or written, because `name.xmp` belongs to the RAW of a RAW + JPEG pair.
+
+Not done yet: saving, a highlight shoulder for positive Exposure, tuning Highlights and Shadows for JPEGs, and skipping looks made only for RAW.
+
 ## The pipeline, in order
 
 | # | Step | Sliders | Technology | Skipped when |
 |---|---|---|---|---|
 | 1 | RAW decode, flat and linear | Exposure, Temperature, Tint | `CIRAWFilter`, then `CIExposureAdjust` for Exposure | cached decode still valid |
 | 2 | Local tone | Highlights, Shadows (Light section) | our Metal compute kernels | both are 0 and no mask is ticked |
-| 3 | Base curve | none | `CIColorCurves` | never |
+| 3 | Base curve | none | `CIColorCurves` | JPEG |
 | 4 | Tone curves | Blacks, Whites, Contrast, Curve section, point curves | `CIColorCurves` | the combined curve changes nothing |
 | 5 | Vibrance | Vibrance | `CIVibrance` | 0 |
 | 6 | Saturation | Saturation | `CIColorControls` | 0 |
@@ -187,6 +198,7 @@ A mask needs one extra filter run when it is first shown, and again after Exposu
 | `render/RenderEngine.swift` | the pipeline order |
 | `render/LocalTone.metal` | GPU kernels and the Highlights/Shadows curve |
 | `render/LocalToneFilter.swift` | runs the kernels |
+| `render/JPEGSource.swift` | JPEG input |
 | `render/BaseCurve.swift` | Apple's default look |
 | `render/ToneCurves.swift` | the combined tone curve |
 | `render/LookCube.swift` | the look's color table |

@@ -21,6 +21,9 @@ final class EditorModel {
     private(set) var fullSize = CGSize.zero
     private(set) var isLoading = false
     private(set) var errorMessage: String?
+    /// A JPEG's edits are kept in memory only: nothing is read from or written to disk for it.
+    private(set) var isJPEG = false
+    private(set) var jpegWhiteBalance = RelativeWhiteBalance()
     /// White balance shown while it is As Shot: Camera Raw's value from the XMP when there is one,
     /// otherwise Core Image's.
     private(set) var asShotTemperature = 5000
@@ -46,7 +49,9 @@ final class EditorModel {
     /// `crs:` properties as last read or saved; saving writes only the keys that differ.
     @ObservationIgnored private var savedCRS: [String: XMPValue] = [:]
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var isRawLoaded = false
+    @ObservationIgnored private var isPhotoLoaded = false
+    /// The photo that `working` belongs to.
+    @ObservationIgnored private var loadedURL: URL?
     @ObservationIgnored private var isAsShotFromXMP = false
     @ObservationIgnored private var isRendering = false
     @ObservationIgnored private var needsRender = false
@@ -68,31 +73,31 @@ final class EditorModel {
     }
 
     var isCustomWhiteBalance: Bool {
+        if isJPEG { return jpegWhiteBalance != RelativeWhiteBalance() }
         guard let mode = settings.whiteBalance else { return false }
         return mode != "As Shot"
     }
 
     var temperature: Int {
-        isCustomWhiteBalance ? settings.temperature ?? asShotTemperature : asShotTemperature
+        if isJPEG { return jpegWhiteBalance.temperature }
+        return isCustomWhiteBalance ? settings.temperature ?? asShotTemperature : asShotTemperature
     }
 
     var tint: Int {
-        isCustomWhiteBalance ? settings.tint ?? asShotTint : asShotTint
+        if isJPEG { return jpegWhiteBalance.tint }
+        return isCustomWhiteBalance ? settings.tint ?? asShotTint : asShotTint
     }
 
     // MARK: - Opening
 
     func open(_ urls: [URL]) {
-        let raws = urls.filter { url in
-            (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .rawImage)
-                ?? UTType(filenameExtension: url.pathExtension)?.conforms(to: .rawImage) ?? false
-        }
-        guard !raws.isEmpty else {
-            errorMessage = "Imagin Editor opens RAW photos only."
+        let supported = urls.filter { $0.isRAW || $0.isJPEG }
+        guard !supported.isEmpty else {
+            errorMessage = "Imagin Editor opens RAW and JPEG photos only."
             return
         }
         stashCurrent()
-        photos = raws
+        photos = supported
         index = 0
         loadCurrent()
     }
@@ -112,25 +117,32 @@ final class EditorModel {
         image = nil
         errorMessage = nil
         isLoading = true
-        isRawLoaded = false
+        isPhotoLoaded = false
         showsOriginal = false
         masks = []
 
-        let sidecars = Sidecars(photoURL: url)
+        loadedURL = url
+        isJPEG = url.isJPEG
+        jpegWhiteBalance = RelativeWhiteBalance()
+        // A JPEG gets no sidecar access: `name.xmp` belongs to the RAW of a RAW + JPEG pair.
+        let sidecars = isJPEG ? nil : Sidecars(photoURL: url)
         self.sidecars = sidecars
         if let edit = pendingEdits[url] {
             // Back to a photo edited earlier in this session: continue from the unsaved edits.
-            canSave = true
+            canSave = sidecars != nil
             working = edit.document
             savedCRS = edit.savedCRS
+            jpegWhiteBalance = edit.jpegWhiteBalance
         } else {
             var document: XMPDocument?
-            do {
-                document = try sidecars.readXMP().map { try XMPDocument(data: $0) }
-                canSave = true
-            } catch {
-                canSave = false
-                errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
+            canSave = false
+            if let sidecars {
+                do {
+                    document = try sidecars.readXMP().map { try XMPDocument(data: $0) }
+                    canSave = true
+                } catch {
+                    errorMessage = "Can't read \(sidecars.xmpURL.lastPathComponent), edits won't be saved: \(error.localizedDescription)"
+                }
             }
             working = document ?? .empty()
             savedCRS = working.properties(in: .crs)
@@ -143,10 +155,10 @@ final class EditorModel {
             do {
                 let info = try await engine.load(url)
                 guard generation == self.generation else { return }
-                isAsShotFromXMP = !isCustomWhiteBalance && settings.temperature != nil
+                isAsShotFromXMP = !isJPEG && !isCustomWhiteBalance && settings.temperature != nil
                 asShotTemperature = isAsShotFromXMP ? settings.temperature ?? 0 : Int(info.temperature.rounded())
                 asShotTint = isAsShotFromXMP ? settings.tint ?? 0 : Int(info.tint.rounded())
-                isRawLoaded = true
+                isPhotoLoaded = true
                 scheduleRender()
             } catch {
                 guard generation == self.generation else { return }
@@ -169,15 +181,15 @@ final class EditorModel {
             return
         }
         if id != oldTableID || lookTable == nil {
-            lookTable = sidecars.flatMap { findTable(id: id, in: working, sidecars: $0) }
+            lookTable = findTable(id: id, in: working, sidecars: sidecars)
         }
         isLookTableMissing = lookTable == nil
     }
 
     /// Camera Raw 14 keeps tables in the XMP (`crs:Table_<ID>`), newer versions in the `.acr` file.
-    private func findTable(id: String, in document: XMPDocument, sidecars: Sidecars) -> RGBTable? {
+    private func findTable(id: String, in document: XMPDocument, sidecars: Sidecars?) -> RGBTable? {
         if let table = try? document.rgbTable(id: id) { return table }
-        guard let data = try? sidecars.readACR(), let acr = try? ACRFile(data: data) else { return nil }
+        guard let data = try? sidecars?.readACR(), let acr = try? ACRFile(data: data) else { return nil }
         return try? acr.rgbTable(id: id)
     }
 
@@ -220,6 +232,10 @@ final class EditorModel {
     }
 
     func setWhiteBalance(temperature: Int, tint: Int) {
+        if isJPEG {
+            setJPEGWhiteBalance(RelativeWhiteBalance(temperature: temperature, tint: tint))
+            return
+        }
         update {
             $0.whiteBalance = "Custom"
             $0.temperature = temperature
@@ -227,7 +243,17 @@ final class EditorModel {
         }
     }
 
+    private func setJPEGWhiteBalance(_ new: RelativeWhiteBalance) {
+        guard new != jpegWhiteBalance else { return }
+        jpegWhiteBalance = new
+        scheduleRender(draft: true)
+    }
+
     func resetWhiteBalance() {
+        if isJPEG {
+            setJPEGWhiteBalance(RelativeWhiteBalance())
+            return
+        }
         update {
             $0.whiteBalance = "As Shot"
             // Core Image's numbers are on another scale; leave them out and let Camera Raw fill them.
@@ -281,14 +307,15 @@ final class EditorModel {
 
     private var recipe: RenderRecipe {
         guard !showsOriginal else { return .original }
-        return RenderRecipe(develop: settings, look: look, lookTable: lookTable, lookTableID: look?.rgbTableID)
+        return RenderRecipe(develop: settings, look: look, lookTable: lookTable, lookTableID: look?.rgbTableID,
+                            jpegWhiteBalance: jpegWhiteBalance)
     }
 
     /// Latest wins: while a frame renders, further changes collapse into one more frame.
     /// While a slider moves, frames are small drafts. The preview-sized frame follows when it pauses,
     /// and, zoomed in, a full-resolution one after that.
     private func scheduleRender(draft: Bool = false) {
-        guard isRawLoaded else { return }
+        guard isPhotoLoaded else { return }
         needsRender = true
         wantsDraft = draft
         guard !isRendering else { return }
@@ -336,23 +363,28 @@ final class EditorModel {
     private struct PendingEdit {
         var document: XMPDocument
         var savedCRS: [String: XMPValue]
+        var jpegWhiteBalance: RelativeWhiteBalance
     }
 
     @ObservationIgnored private var pendingEdits: [URL: PendingEdit] = [:]
 
     /// Keeps the current photo's edits in memory while another photo is shown.
     private func stashCurrent() {
-        guard let url = currentURL, sidecars?.photoURL == url else { return }
-        let changed = canSave && working.properties(in: .crs) != savedCRS
-        pendingEdits[url] = changed ? PendingEdit(document: working, savedCRS: savedCRS) : nil
+        guard let url = currentURL, loadedURL == url else { return }
+        let isChanged = working.properties(in: .crs) != savedCRS || jpegWhiteBalance != RelativeWhiteBalance()
+        // JPEG edits are kept too, so they survive switching photos.
+        let keeps = isChanged && (canSave || isJPEG)
+        pendingEdits[url] = keeps
+            ? PendingEdit(document: working, savedCRS: savedCRS, jpegWhiteBalance: jpegWhiteBalance)
+            : nil
     }
 
-    /// Writes the edits of every photo opened in this session. Returns false if any failed; those
+    /// Writes the edits of every RAW opened in this session; JPEG edits aren't written yet. Returns false if any failed; those
     /// stay pending so Done can be tried again.
     func saveAll() -> Bool {
         stashCurrent()
         var failures: [String] = []
-        for (url, edit) in pendingEdits {
+        for (url, edit) in pendingEdits where !url.isJPEG {
             let files = sidecars?.photoURL == url ? sidecars! : Sidecars(photoURL: url)
             do {
                 try Self.write(edit, to: files)

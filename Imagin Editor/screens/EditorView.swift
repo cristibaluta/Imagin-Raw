@@ -71,7 +71,7 @@ struct EditorView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
-                .help("Save the edits to the photos' XMP sidecars and close (⌘↩). Closing the window discards them.")
+                .help("Save RAW edits to their XMP sidecars and close (⌘↩). Closing the window discards them.")
             }
         }
     }
@@ -88,8 +88,18 @@ private struct PreviewView: View {
                 Color(nsColor: .underPageBackgroundColor)
                 ZoomableImage(image: model.image, fullSize: model.fullSize, photo: model.currentURL, zoom: zoom)
                 if model.currentURL == nil {
-                    Text("Open a RAW photo from Imagin Raw, or choose File > Open…")
+                    Text("Open a RAW or JPEG photo from Imagin Raw, or choose File > Open…")
                         .foregroundStyle(.secondary)
+                }
+                if model.isJPEG {
+                    VStack {
+                        Text("JPEG edits aren't saved yet. They are lost when you quit.")
+                            .font(.callout)
+                            .padding(8)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                            .padding()
+                        Spacer()
+                    }
                 }
                 if model.isLoading {
                     ProgressView()
