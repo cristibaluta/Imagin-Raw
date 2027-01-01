@@ -3,7 +3,7 @@ import SwiftXMP
 
 /// Builds the per-channel 1D curve applied with `CIColorCurves`, in sRGB-encoded values.
 ///
-/// Order: Blacks, Whites, Contrast and positive Highlights as curve shapes, then the user's
+/// Order: Blacks, Whites and Contrast as curve shapes, then the user's
 /// parametric curve and point curves, then the look's curves blended by its amount.
 /// The shapes are uncalibrated stand-ins for Camera Raw's, chosen to move the same way.
 enum ToneCurves {
@@ -37,8 +37,8 @@ enum ToneCurves {
         return samples.withUnsafeBufferPointer { Data(buffer: $0) }
     }
 
-    /// Blacks and Whites move the ends, Contrast is an S around the middle, positive Highlights
-    /// lift the upper tones. Negative Highlights and Shadows are local (`CIHighlightShadowAdjust`).
+    /// Blacks and Whites move the ends, Contrast is an S around the middle.
+    /// Highlights and Shadows are local (`LocalToneFilter`).
     static func sliderCurve(_ x: Double, _ a: Adjustments) -> Double {
         var v = x
         v += a.blacks / 100 * 0.15 * pow(1 - v, 3)
@@ -46,9 +46,6 @@ enum ToneCurves {
         v = min(max(v, 0), 1)
         // Monotone while the amplitude stays under 1/(2π).
         v -= a.contrast / 100 * 0.1 * sin(2 * .pi * v)
-        if a.highlights > 0 {
-            v += a.highlights / 100 * 0.1 * bump(v, center: 0.8, halfWidth: 0.25)
-        }
         return v
     }
 

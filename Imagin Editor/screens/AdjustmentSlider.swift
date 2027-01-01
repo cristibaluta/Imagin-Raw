@@ -7,20 +7,30 @@ struct AdjustmentSlider: View {
     let range: ClosedRange<Double>
     var defaultValue: Double = 0
     let format: (Double) -> String
+    /// When set, a checkbox that previews the areas the slider affects.
+    var showsMask: Binding<Bool>?
 
     init(title: String, value: Binding<Double>, range: ClosedRange<Double>, defaultValue: Double = 0,
-         format: @escaping (Double) -> String) {
+         showsMask: Binding<Bool>? = nil, format: @escaping (Double) -> String) {
         self.title = title
         _value = value
         self.range = range
         self.defaultValue = defaultValue
         self.format = format
+        self.showsMask = showsMask
     }
 
     var body: some View {
         VStack(spacing: 2) {
             HStack {
                 Text(title)
+                if let showsMask {
+                    Toggle("Show affected areas", isOn: showsMask)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .help("Show the areas \(title) affects")
+                }
                 Spacer()
                 Text(format(value))
                     .monospacedDigit()

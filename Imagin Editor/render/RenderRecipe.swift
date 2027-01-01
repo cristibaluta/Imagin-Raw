@@ -53,6 +53,13 @@ struct RenderRecipe: Sendable {
     }
 }
 
+/// Which sliders' affected areas are tinted in the preview. Not part of the photo's settings.
+struct ToneMasks: OptionSet, Sendable {
+    let rawValue: Int
+    static let shadows = ToneMasks(rawValue: 1)
+    static let highlights = ToneMasks(rawValue: 2)
+}
+
 /// Effective slider values. Exposure in EV, the rest -100...100.
 struct Adjustments: Sendable {
     var exposure: Double

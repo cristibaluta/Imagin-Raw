@@ -29,6 +29,11 @@ final class EditorModel {
         didSet { if showsOriginal != oldValue { scheduleRender() } }
     }
 
+    /// Tints the areas the Highlights or Shadows slider affects.
+    var masks: ToneMasks = [] {
+        didSet { if masks != oldValue { scheduleRender() } }
+    }
+
     @ObservationIgnored private let engine = RenderEngine()
     @ObservationIgnored private var sidecars: Sidecars?
     @ObservationIgnored private var lookTable: RGBTable?
@@ -103,6 +108,7 @@ final class EditorModel {
         isLoading = true
         isRawLoaded = false
         showsOriginal = false
+        masks = []
 
         let sidecars = Sidecars(photoURL: url)
         self.sidecars = sidecars
@@ -271,7 +277,8 @@ final class EditorModel {
             while needsRender {
                 needsRender = false
                 let generation = generation
-                let rendered = await engine.render(recipe, longEdge: renderLongEdge)
+                let rendered = await engine.render(recipe, longEdge: renderLongEdge,
+                                                   masks: showsOriginal ? [] : masks)
                 guard generation == self.generation else { continue }
                 if let rendered { image = rendered.cgImage }
                 isLoading = false

@@ -12,8 +12,8 @@ struct AdjustmentsPanel: View {
                 section("Light") {
                     AdjustmentSlider(title: "Exposure", value: exposure, range: -5...5, format: Self.exposureText)
                     intSlider("Contrast", \.contrast)
-                    intSlider("Highlights", \.highlights)
-                    intSlider("Shadows", \.shadows)
+                    intSlider("Highlights", \.highlights, mask: .highlights)
+                    intSlider("Shadows", \.shadows, mask: .shadows)
                     intSlider("Whites", \.whites)
                     intSlider("Blacks", \.blacks)
                 }
@@ -118,14 +118,22 @@ struct AdjustmentsPanel: View {
 
     // MARK: - Bindings
 
-    private func intSlider(_ title: String, _ path: WritableKeyPath<DevelopSettings, Int?>) -> some View {
-        AdjustmentSlider(title: title, value: Binding {
+    private func intSlider(_ title: String, _ path: WritableKeyPath<DevelopSettings, Int?>,
+                           mask: ToneMasks? = nil) -> some View {
+        let showsMask = mask.map { mask in
+            Binding {
+                model.masks.contains(mask)
+            } set: { isOn in
+                if isOn { model.masks.insert(mask) } else { model.masks.remove(mask) }
+            }
+        }
+        return AdjustmentSlider(title: title, value: Binding {
             Double(model.settings[keyPath: path] ?? 0)
         } set: { value in
             let rounded = Int(value.rounded())
             guard rounded != model.settings[keyPath: path] ?? 0 else { return }
             model.update { $0[keyPath: path] = rounded }
-        }, range: -100...100, format: Self.signedText)
+        }, range: -100...100, showsMask: showsMask, format: Self.signedText)
     }
 
     private var exposure: Binding<Double> {
