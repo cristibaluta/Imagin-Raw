@@ -17,6 +17,8 @@ final class EditorModel {
     /// Settings in the sidecar that change the image but aren't rendered.
     private(set) var unsupportedKeys: [String] = []
     private(set) var image: CGImage?
+    /// The photo's size at full resolution; `image` is smaller unless zoomed in.
+    private(set) var fullSize = CGSize.zero
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     /// White balance shown while it is As Shot: Camera Raw's value from the XMP when there is one,
@@ -49,6 +51,7 @@ final class EditorModel {
     @ObservationIgnored private var isRendering = false
     @ObservationIgnored private var needsRender = false
     @ObservationIgnored private var renderLongEdge: CGFloat = 2048
+    @ObservationIgnored private var displayedLongEdge: CGFloat = 0
 
     var currentURL: URL? {
         photos.indices.contains(index) ? photos[index] : nil
@@ -262,12 +265,24 @@ final class EditorModel {
         scheduleRender()
     }
 
+    /// Zoomed in beyond what the preview-sized render can show sharply.
+    private var needsFullResolution: Bool {
+        displayedLongEdge > renderLongEdge * 1.01 && max(fullSize.width, fullSize.height) > renderLongEdge
+    }
+
+    func zoomChanged(displayedLongEdge: CGFloat) {
+        let neededBefore = needsFullResolution
+        self.displayedLongEdge = displayedLongEdge
+        if needsFullResolution, !neededBefore { scheduleRender() }
+    }
+
     private var recipe: RenderRecipe {
         guard !showsOriginal else { return .original }
         return RenderRecipe(develop: settings, look: look, lookTable: lookTable, lookTableID: look?.rgbTableID)
     }
 
     /// Latest wins: while a frame renders, further changes collapse into one more frame.
+    /// Zoomed in, a full-resolution frame follows once the edits pause.
     private func scheduleRender() {
         guard isRawLoaded else { return }
         needsRender = true
@@ -280,11 +295,27 @@ final class EditorModel {
                 let rendered = await engine.render(recipe, longEdge: renderLongEdge,
                                                    masks: showsOriginal ? [] : masks)
                 guard generation == self.generation else { continue }
-                if let rendered { image = rendered.cgImage }
+                if let rendered { show(rendered) }
                 isLoading = false
+
+                guard needsFullResolution else { continue }
+                // Wait for a pause, but react at once if a slider moves again.
+                for _ in 0..<6 where !needsRender {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard !needsRender, generation == self.generation else { continue }
+                let full = await engine.render(recipe, longEdge: .greatestFiniteMagnitude,
+                                               masks: showsOriginal ? [] : masks)
+                guard !needsRender, generation == self.generation, let full else { continue }
+                show(full)
             }
             isRendering = false
         }
+    }
+
+    private func show(_ rendered: RenderedImage) {
+        image = rendered.cgImage
+        fullSize = rendered.fullSize
     }
 
     // MARK: - Saving

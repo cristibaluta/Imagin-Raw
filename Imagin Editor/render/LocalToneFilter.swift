@@ -62,9 +62,10 @@ final class LocalToneFilter {
                showsShadowsMask: Bool, showsHighlightsMask: Bool, context: CIContext) -> Output? {
         let extent = image.extent
         guard let t = textures(width: Int(extent.width), height: Int(extent.height)),
-              let commands = queue.makeCommandBuffer() else { return nil }
-        context.render(image, to: t.source, commandBuffer: commands, bounds: extent, colorSpace: space)
-        guard let encoder = commands.makeComputeCommandEncoder() else { return nil }
+              let batch = Batch(queue) else { return nil }
+        context.render(image, to: t.source, commandBuffer: batch.commands, bounds: extent, colorSpace: space)
+        guard batch.begin() else { return nil }
+        var encoder: MTLComputeCommandEncoder { batch.encoder! }
 
         run(encoder, "llLuminance", [t.source, t.guide[0]])
         for level in 1..<t.guide.count {
@@ -75,24 +76,22 @@ final class LocalToneFilter {
         // in the direction the slider points (up for Shadows, down for Highlights when at 0).
         if showsShadowsMask {
             let probe = Params(shadows: shadows < 0 ? -1 : 1)
-            filter(encoder, t, probe)
+            guard filter(batch, t, probe) else { return nil }
             run(encoder, "llMask", [t.guide[0], t.toned[0], t.shadowsMask], probe)
         }
         if showsHighlightsMask {
             let probe = Params(highlights: highlights > 0 ? 1 : -1)
-            filter(encoder, t, probe)
+            guard filter(batch, t, probe) else { return nil }
             run(encoder, "llMask", [t.guide[0], t.toned[0], t.highlightsMask], probe)
         }
 
         let isEdited = shadows != 0 || highlights != 0
         if isEdited {
-            filter(encoder, t, Params(shadows: Float(shadows / 100), highlights: Float(highlights / 100)))
+            let params = Params(shadows: Float(shadows / 100), highlights: Float(highlights / 100))
+            guard filter(batch, t, params) else { return nil }
             run(encoder, "llApply", [t.source, t.guide[0], t.toned[0], t.output])
         }
-        encoder.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
-        guard commands.status == .completed else { return nil }
+        guard batch.finish() else { return nil }
 
         func wrap(_ texture: MTLTexture, _ colorSpace: Any) -> CIImage? {
             CIImage(mtlTexture: texture, options: [.colorSpace: colorSpace])?
@@ -104,7 +103,8 @@ final class LocalToneFilter {
     }
 
     /// Leaves the toned luminance in `t.toned[0]`.
-    private func filter(_ encoder: MTLComputeCommandEncoder, _ t: Textures, _ base: Params) {
+    private func filter(_ batch: Batch, _ t: Textures, _ base: Params) -> Bool {
+        var encoder: MTLComputeCommandEncoder { batch.encoder! }
         let top = t.guide.count - 1
         var params = base
         params.spacing = Self.spacing
@@ -117,10 +117,53 @@ final class LocalToneFilter {
                 run(encoder, "llAccumulate",
                     [t.remapped[level], t.remapped[level + 1], t.guide[level], t.laplacian[level]], params)
             }
+            guard batch.next() else { return false }
         }
         run(encoder, "llResidual", [t.guide[top], t.toned[top]], params)
         for level in stride(from: top - 1, through: 0, by: -1) {
             run(encoder, "llCollapse", [t.laplacian[level], t.toned[level + 1], t.toned[level]])
+        }
+        return true
+    }
+
+    /// A chain of command buffers on one queue, which runs them in order.
+    private final class Batch {
+        private let queue: MTLCommandQueue
+        private(set) var commands: MTLCommandBuffer
+        private(set) var encoder: MTLComputeCommandEncoder?
+        private var committed: [MTLCommandBuffer] = []
+
+        init?(_ queue: MTLCommandQueue) {
+            guard let commands = queue.makeCommandBuffer() else { return nil }
+            self.queue = queue
+            self.commands = commands
+        }
+
+        func begin() -> Bool {
+            encoder = commands.makeComputeCommandEncoder()
+            return encoder != nil
+        }
+
+        /// Submits what is encoded and starts the next buffer.
+        func next() -> Bool {
+            commit()
+            guard let following = queue.makeCommandBuffer() else { return false }
+            commands = following
+            return begin()
+        }
+
+        /// Submits the rest and waits. False if any buffer failed.
+        func finish() -> Bool {
+            commit()
+            committed.last?.waitUntilCompleted()
+            return committed.allSatisfy { $0.status == .completed }
+        }
+
+        private func commit() {
+            encoder?.endEncoding()
+            encoder = nil
+            commands.commit()
+            committed.append(commands)
         }
     }
 

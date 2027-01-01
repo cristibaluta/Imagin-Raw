@@ -1,6 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
+import Metal
 import SwiftXMP
 
 struct RawInfo: Sendable {
@@ -13,6 +14,8 @@ struct RawInfo: Sendable {
 
 struct RenderedImage: @unchecked Sendable {
     let cgImage: CGImage
+    /// The photo's size at full resolution, after orientation.
+    let fullSize: CGSize
 }
 
 enum RenderError: LocalizedError {
@@ -27,7 +30,8 @@ enum RenderError: LocalizedError {
     }
 }
 
-/// Decodes the RAW once and renders recipes at preview size, one at a time.
+/// Renders recipes, one at a time. The decoded RAW and the local tone result are kept in GPU
+/// memory, so a slider only reruns its own step and the ones after it.
 ///
 /// Pipeline, uncalibrated against Camera Raw; stock Core Image except for `LocalToneFilter`:
 /// `CIRAWFilter`, flat and linear (exposure, white balance) → `LocalToneFilter` (highlights, shadows)
@@ -35,6 +39,21 @@ enum RenderError: LocalizedError {
 /// (blacks, whites, contrast, curves) → `CIVibrance` → `CIColorControls` (saturation)
 /// → `CIColorCubeWithColorSpace` (the look's table) → mask overlays.
 actor RenderEngine {
+    /// Everything the decoder's output depends on, besides the photo.
+    private struct DecodeKey: Equatable {
+        let scale, exposure, temperature, tint: Float
+    }
+
+    private struct ToneKey: Equatable {
+        let decode: DecodeKey
+        let shadows, highlights: Double
+        let masks: Int
+    }
+
+    /// Decoded pixels, one entry for the preview size and one for full resolution.
+    private var decoded: [Bool: (key: DecodeKey, texture: MTLTexture, image: CIImage)] = [:]
+    /// Only the latest: its images live in textures the filter reuses.
+    private var toned: (key: ToneKey, output: LocalToneFilter.Output)?
     private let localTone: LocalToneFilter?
     private let context: CIContext
     private var raw: CIRAWFilter?
@@ -54,6 +73,8 @@ actor RenderEngine {
 
     func load(_ url: URL) throws -> RawInfo {
         raw = nil
+        decoded = [:]
+        toned = nil
         guard localTone != nil else { throw RenderError.metalUnavailable }
         guard let filter = CIRAWFilter(imageURL: url) else { throw RenderError.unsupportedFile(url) }
         raw = filter
@@ -83,24 +104,21 @@ actor RenderEngine {
         let adjustments = recipe.adjustments
         let native = max(raw.nativeSize.width, raw.nativeSize.height)
         let scale = Float(min(1, longEdge / max(native, 1)))
-        if raw.scaleFactor != scale { raw.scaleFactor = scale }
-        raw.exposure = Float(adjustments.exposure)
         // Camera Raw's Kelvin and tint scales differ from Core Image's; used as-is for now.
         let whiteBalance = recipe.customWhiteBalance
-        raw.neutralTemperature = whiteBalance.map { Float($0.temperature) } ?? asShot.temperature
-        raw.neutralTint = whiteBalance.map { Float($0.tint) } ?? asShot.tint
+        let key = DecodeKey(scale: scale,
+                            exposure: Float(adjustments.exposure),
+                            temperature: whiteBalance.map { Float($0.temperature) } ?? asShot.temperature,
+                            tint: whiteBalance.map { Float($0.tint) } ?? asShot.tint)
 
-        guard var image = raw.outputImage else { return nil }
+        guard var image = decode(raw, key) else { return nil }
         let extent = image.extent
 
         var shadowsMask: CIImage?
         var highlightsMask: CIImage?
         if adjustments.shadows != 0 || adjustments.highlights != 0 || !masks.isEmpty,
-           let output = localTone?.apply(to: image, shadows: adjustments.shadows,
-                                         highlights: adjustments.highlights,
-                                         showsShadowsMask: masks.contains(.shadows),
-                                         showsHighlightsMask: masks.contains(.highlights),
-                                         context: context) {
+           let output = localToned(image, ToneKey(decode: key, shadows: adjustments.shadows,
+                                                  highlights: adjustments.highlights, masks: masks.rawValue)) {
             image = output.image
             shadowsMask = output.shadowsMask
             highlightsMask = output.highlightsMask
@@ -161,7 +179,61 @@ actor RenderEngine {
                                                   deferred: false) else {
             return nil
         }
-        return RenderedImage(cgImage: cgImage)
+        let factor = CGFloat(scale)
+        return RenderedImage(cgImage: cgImage,
+                             fullSize: CGSize(width: (extent.width / factor).rounded(),
+                                              height: (extent.height / factor).rounded()))
+    }
+
+    /// The decoder's output for `key`, from GPU memory when nothing it depends on has changed.
+    private func decode(_ raw: CIRAWFilter, _ key: DecodeKey) -> CIImage? {
+        let isFull = key.scale >= 1
+        if let entry = decoded[isFull], entry.key == key { return entry.image }
+
+        raw.scaleFactor = key.scale
+        raw.exposure = key.exposure
+        raw.neutralTemperature = key.temperature
+        raw.neutralTint = key.tint
+        guard let output = raw.outputImage else { return nil }
+
+        let extent = output.extent
+        let width = Int(extent.width), height = Int(extent.height)
+        var texture = decoded[isFull]?.texture
+        decoded[isFull] = nil
+        if texture?.width != width || texture?.height != height {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
+            descriptor.usage = [.shaderRead, .shaderWrite, .renderTarget]
+            descriptor.storageMode = .private
+            texture = localTone?.queue.device.makeTexture(descriptor: descriptor)
+        }
+
+        // Without a texture the frame still renders, it just isn't cached.
+        let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+        guard let texture, let commands = localTone?.queue.makeCommandBuffer() else { return output }
+        context.render(output, to: texture, commandBuffer: commands, bounds: extent, colorSpace: space)
+        commands.commit()
+        commands.waitUntilCompleted()
+        guard commands.status == .completed,
+              let image = CIImage(mtlTexture: texture, options: [.colorSpace: space])?
+                  .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY)) else {
+            return output
+        }
+        decoded[isFull] = (key, texture, image)
+        return image
+    }
+
+    private func localToned(_ image: CIImage, _ key: ToneKey) -> LocalToneFilter.Output? {
+        if let toned, toned.key == key { return toned.output }
+        // The filter is about to overwrite the textures behind the previous result.
+        toned = nil
+        let masks = ToneMasks(rawValue: key.masks)
+        guard let output = localTone?.apply(to: image, shadows: key.shadows, highlights: key.highlights,
+                                            showsShadowsMask: masks.contains(.shadows),
+                                            showsHighlightsMask: masks.contains(.highlights),
+                                            context: context) else { return nil }
+        toned = (key, output)
+        return output
     }
 
     /// Tints `image` where `mask` is set, up to 75 % so the photo stays visible.

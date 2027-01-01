@@ -5,6 +5,7 @@ struct EditorView: View {
     let library: PresetLibrary
     @AppStorage("showsPresets") private var showsPresets = true
     @Environment(\.dismissWindow) private var dismissWindow
+    @State private var zoom = ZoomState()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -13,7 +14,7 @@ struct EditorView: View {
                     .frame(width: 250)
                 Divider()
             }
-            PreviewView(model: model)
+            PreviewView(model: model, zoom: zoom)
             Divider()
             AdjustmentsPanel(model: model)
                 .frame(width: 300)
@@ -43,6 +44,19 @@ struct EditorView: View {
                 .disabled(model.index >= model.photos.count - 1)
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                Text("\(zoom.percent)%")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 44)
+                Button("Fit") { zoom.fit() }
+                    .keyboardShortcut("0")
+                    .help("Fit the photo in the window (⌘0)")
+                    .disabled(model.currentURL == nil)
+                Button("100%") { zoom.actualSize() }
+                    .keyboardShortcut("1")
+                    .help("One photo pixel per screen pixel (⌘1)")
+                    .disabled(model.currentURL == nil)
+
                 Toggle(isOn: $model.showsOriginal) {
                     Label("Original", systemImage: "square.split.2x1")
                 }
@@ -65,18 +79,15 @@ struct EditorView: View {
 
 private struct PreviewView: View {
     let model: EditorModel
+    let zoom: ZoomState
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Color(nsColor: .underPageBackgroundColor)
-                if let image = model.image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .padding(12)
-                } else if model.currentURL == nil {
+                ZoomableImage(image: model.image, fullSize: model.fullSize, photo: model.currentURL, zoom: zoom)
+                if model.currentURL == nil {
                     Text("Open a RAW photo from Imagin Raw, or choose File > Open…")
                         .foregroundStyle(.secondary)
                 }
@@ -95,6 +106,9 @@ private struct PreviewView: View {
             }
             .onChange(of: geometry.size, initial: true) { _, size in
                 model.previewSizeChanged(CGSize(width: size.width * displayScale, height: size.height * displayScale))
+            }
+            .onChange(of: zoom.displayedLongEdge) { _, edge in
+                model.zoomChanged(displayedLongEdge: edge)
             }
         }
     }
