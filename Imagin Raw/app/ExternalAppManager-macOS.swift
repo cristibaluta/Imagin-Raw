@@ -124,12 +124,6 @@ class ExternalAppManager: ObservableObject, @unchecked Sendable {
 
     /// Opens photos with a specific app (without changing the default selection)
     func openPhotos(_ photos: [PhotoItem], with app: PhotoApp) {
-        var photos = photos
-        if app.bundleIdentifier == Self.builtInEditor?.bundleIdentifier {
-            // The editor works on RAW files only; the rest go to their default app.
-            openPhotosWithDefaultApp(photos.filter { !$0.isRaw }.map(\.url))
-            photos = photos.filter(\.isRaw)
-        }
         let urls = photos.map { $0.url }
         guard !urls.isEmpty else {
             return
