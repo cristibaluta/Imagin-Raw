@@ -22,11 +22,11 @@ class ExternalAppManager: ObservableObject, @unchecked Sendable {
 
     /// Imagin Editor, embedded in `Contents/Helpers`. Always first in the list.
     static let builtInEditor: PhotoApp? = {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Imagin Editor.app")
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Imagin Raw Editor.app")
         guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier else {
             return nil
         }
-        return PhotoApp(name: "Imagin Editor", bundleIdentifier: bundleID, url: url)
+        return PhotoApp(name: "Imagin Raw Editor", bundleIdentifier: bundleID, url: url)
     }()
 
     init() {

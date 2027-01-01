@@ -12,7 +12,7 @@
 		6D5B10BD2FCA18390001BC86 /* RCLog in Frameworks */ = {isa = PBXBuildFile; productRef = 6D5B10BC2FCA18390001BC86 /* RCLog */; };
 		6DF4B9F730CC64B70069747D /* LibRaw in Frameworks */ = {isa = PBXBuildFile; productRef = 6DF4B9F630CC64B70069747D /* LibRaw */; };
 		ED1700012FB0000100AA0001 /* SwiftXMP in Frameworks */ = {isa = PBXBuildFile; productRef = ED1700022FB0000100AA0001 /* SwiftXMP */; };
-		ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */ = {isa = PBXBuildFile; fileRef = ED1700042FB0000100AA0001 /* Imagin Editor.app */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		ED1700032FB0000100AA0001 /* Imagin Raw Editor.app in Embed Helpers */ = {isa = PBXBuildFile; fileRef = ED1700042FB0000100AA0001 /* Imagin Raw Editor.app */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,7 +32,7 @@
 			dstPath = Contents/Helpers;
 			dstSubfolderSpec = 1;
 			files = (
-				ED1700032FB0000100AA0001 /* Imagin Editor.app in Embed Helpers */,
+				ED1700032FB0000100AA0001 /* Imagin Raw Editor.app in Embed Helpers */,
 			);
 			name = "Embed Helpers";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -41,7 +41,7 @@
 
 /* Begin PBXFileReference section */
 		56470BD42F65188700D86EA6 /* Imagin Raw.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Imagin Raw.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		ED1700042FB0000100AA0001 /* Imagin Editor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Imagin Editor.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED1700042FB0000100AA0001 /* Imagin Raw Editor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Imagin Raw Editor.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -63,9 +63,9 @@
 			path = "Imagin Raw";
 			sourceTree = "<group>";
 		};
-		ED1700052FB0000100AA0001 /* Imagin Editor */ = {
+		ED1700052FB0000100AA0001 /* Imagin Raw Editor */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "Imagin Editor";
+			path = "Imagin Raw Editor";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -97,7 +97,7 @@
 			isa = PBXGroup;
 			children = (
 				56470BD62F65188700D86EA6 /* Imagin Raw */,
-				ED1700052FB0000100AA0001 /* Imagin Editor */,
+				ED1700052FB0000100AA0001 /* Imagin Raw Editor */,
 				56470BD52F65188700D86EA6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -106,7 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				56470BD42F65188700D86EA6 /* Imagin Raw.app */,
-				ED1700042FB0000100AA0001 /* Imagin Editor.app */,
+				ED1700042FB0000100AA0001 /* Imagin Raw Editor.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -142,9 +142,9 @@
 			productReference = 56470BD42F65188700D86EA6 /* Imagin Raw.app */;
 			productType = "com.apple.product-type.application";
 		};
-		ED17000C2FB0000100AA0001 /* Imagin Editor */ = {
+		ED17000C2FB0000100AA0001 /* Imagin Raw Editor */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Editor" */;
+			buildConfigurationList = ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Raw Editor" */;
 			buildPhases = (
 				ED1700072FB0000100AA0001 /* Sources */,
 				ED1700062FB0000100AA0001 /* Frameworks */,
@@ -155,14 +155,14 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				ED1700052FB0000100AA0001 /* Imagin Editor */,
+				ED1700052FB0000100AA0001 /* Imagin Raw Editor */,
 			);
-			name = "Imagin Editor";
+			name = "Imagin Raw Editor";
 			packageProductDependencies = (
 				ED1700022FB0000100AA0001 /* SwiftXMP */,
 			);
 			productName = "Imagin Editor";
-			productReference = ED1700042FB0000100AA0001 /* Imagin Editor.app */;
+			productReference = ED1700042FB0000100AA0001 /* Imagin Raw Editor.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -204,7 +204,7 @@
 			projectRoot = "";
 			targets = (
 				56470BD32F65188700D86EA6 /* Imagin Raw */,
-				ED17000C2FB0000100AA0001 /* Imagin Editor */,
+				ED17000C2FB0000100AA0001 /* Imagin Raw Editor */,
 			);
 		};
 /* End PBXProject section */
@@ -246,7 +246,7 @@
 /* Begin PBXTargetDependency section */
 		ED17000B2FB0000100AA0001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = ED17000C2FB0000100AA0001 /* Imagin Editor */;
+			target = ED17000C2FB0000100AA0001 /* Imagin Raw Editor */;
 			targetProxy = ED17000A2FB0000100AA0001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -471,7 +471,7 @@
 		ED17000E2FB0000100AA0001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "Imagin Editor/Imagin_Editor.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "Imagin Raw Editor/Imagin_Raw_Editor.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 9;
@@ -480,8 +480,8 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Imagin-Editor-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Editor";
+				INFOPLIST_FILE = "Imagin-Raw-Editor-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Raw Editor";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -501,7 +501,7 @@
 		ED17000F2FB0000100AA0001 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "Imagin Editor/Imagin_Editor.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "Imagin Raw Editor/Imagin_Raw_Editor.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 9;
@@ -510,8 +510,8 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Imagin-Editor-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Editor";
+				INFOPLIST_FILE = "Imagin-Raw-Editor-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Imagin Raw Editor";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -549,7 +549,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Editor" */ = {
+		ED17000D2FB0000100AA0001 /* Build configuration list for PBXNativeTarget "Imagin Raw Editor" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				ED17000E2FB0000100AA0001 /* Debug */,
