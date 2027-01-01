@@ -23,11 +23,34 @@ final class LocalToneFilter {
         var first: UInt32 = 0
     }
 
-    private struct Textures {
+    /// What a mask in a texture was made from. It doesn't depend on how far the slider is moved.
+    private struct MaskKey: Equatable {
+        let source: String
+        let direction: Float
+    }
+
+    private final class Textures {
+        var shadowsKey: MaskKey?
+        var highlightsKey: MaskKey?
         let width, height: Int
         let source, output, shadowsMask, highlightsMask: MTLTexture
         /// Pyramids, finest first. `guide[0]` is the luminance.
         let guide, remapped, laplacian, toned: [MTLTexture]
+
+        init(width: Int, height: Int, source: MTLTexture, output: MTLTexture, shadowsMask: MTLTexture,
+             highlightsMask: MTLTexture, guide: [MTLTexture], remapped: [MTLTexture],
+             laplacian: [MTLTexture], toned: [MTLTexture]) {
+            self.width = width
+            self.height = height
+            self.source = source
+            self.output = output
+            self.shadowsMask = shadowsMask
+            self.highlightsMask = highlightsMask
+            self.guide = guide
+            self.remapped = remapped
+            self.laplacian = laplacian
+            self.toned = toned
+        }
     }
 
     /// Sampled brightnesses, in stops from middle grey: -9, -8.25 ... 4.5.
@@ -39,7 +62,8 @@ final class LocalToneFilter {
     private let device: MTLDevice
     private let pipelines: [String: MTLComputePipelineState]
     private let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
-    private var cache: Textures?
+    /// The two sizes used last, newest last: while dragging, the draft and preview sizes alternate.
+    private var cache: [Textures] = []
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -57,8 +81,9 @@ final class LocalToneFilter {
         self.pipelines = pipelines
     }
 
-    /// `shadows` and `highlights` are slider values, -100...100. `context` must use `queue`.
-    func apply(to image: CIImage, shadows: Double, highlights: Double,
+    /// `shadows` and `highlights` are slider values, -100...100. `source` identifies the pixels of
+    /// `image`, so that masks can be reused. `context` must use `queue`.
+    func apply(to image: CIImage, source: String, shadows: Double, highlights: Double,
                showsShadowsMask: Bool, showsHighlightsMask: Bool, context: CIContext) -> Output? {
         let extent = image.extent
         guard let t = textures(width: Int(extent.width), height: Int(extent.height)),
@@ -74,13 +99,19 @@ final class LocalToneFilter {
 
         // A mask shows the slider's reach even while it is at 0, so it probes with a full move
         // in the direction the slider points (up for Shadows, down for Highlights when at 0).
-        if showsShadowsMask {
-            let probe = Params(shadows: shadows < 0 ? -1 : 1)
+        let shadowsKey = MaskKey(source: source, direction: shadows < 0 ? -1 : 1)
+        let highlightsKey = MaskKey(source: source, direction: highlights > 0 ? 1 : -1)
+        let needsShadowsMask = showsShadowsMask && t.shadowsKey != shadowsKey
+        let needsHighlightsMask = showsHighlightsMask && t.highlightsKey != highlightsKey
+        if needsShadowsMask {
+            t.shadowsKey = nil
+            let probe = Params(shadows: shadowsKey.direction)
             guard filter(batch, t, probe) else { return nil }
             run(encoder, "llMask", [t.guide[0], t.toned[0], t.shadowsMask])
         }
-        if showsHighlightsMask {
-            let probe = Params(highlights: highlights > 0 ? 1 : -1)
+        if needsHighlightsMask {
+            t.highlightsKey = nil
+            let probe = Params(highlights: highlightsKey.direction)
             guard filter(batch, t, probe) else { return nil }
             run(encoder, "llMask", [t.guide[0], t.toned[0], t.highlightsMask])
         }
@@ -92,6 +123,8 @@ final class LocalToneFilter {
             run(encoder, "llApply", [t.source, t.guide[0], t.toned[0], t.output])
         }
         guard batch.finish() else { return nil }
+        if needsShadowsMask { t.shadowsKey = shadowsKey }
+        if needsHighlightsMask { t.highlightsKey = highlightsKey }
 
         func wrap(_ texture: MTLTexture, _ colorSpace: Any) -> CIImage? {
             CIImage(mtlTexture: texture, options: [.colorSpace: colorSpace])?
@@ -187,8 +220,12 @@ final class LocalToneFilter {
     }
 
     private func textures(width: Int, height: Int) -> Textures? {
-        if let cache, cache.width == width, cache.height == height { return cache }
-        cache = nil
+        if let index = cache.firstIndex(where: { $0.width == width && $0.height == height }) {
+            let found = cache.remove(at: index)
+            cache.append(found)
+            return found
+        }
+        if cache.count > 1 { cache.removeFirst() }
 
         func make(_ format: MTLPixelFormat, _ width: Int, _ height: Int) -> MTLTexture? {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -218,7 +255,7 @@ final class LocalToneFilter {
         let created = Textures(width: width, height: height, source: source, output: output,
                             shadowsMask: shadowsMask, highlightsMask: highlightsMask,
                             guide: guide, remapped: remapped, laplacian: laplacian, toned: toned)
-        cache = created
+        cache.append(created)
         return created
     }
 }

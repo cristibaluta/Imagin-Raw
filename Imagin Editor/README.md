@@ -26,7 +26,7 @@ Nothing is written to disk while you edit. **Done** writes only the changed `crs
 
 | # | Step | Sliders | Technology | Skipped when |
 |---|---|---|---|---|
-| 1 | RAW decode, flat and linear | Exposure, Temperature, Tint | `CIRAWFilter` | cached result still valid |
+| 1 | RAW decode, flat and linear | Exposure, Temperature, Tint | `CIRAWFilter`, then `CIExposureAdjust` for Exposure | cached decode still valid |
 | 2 | Local tone | Highlights, Shadows (Light section) | our Metal compute kernels | both are 0 and no mask is ticked |
 | 3 | Base curve | none | `CIColorCurves` | never |
 | 4 | Tone curves | Blacks, Whites, Contrast, Curve section, point curves | `CIColorCurves` | the combined curve changes nothing |
@@ -41,7 +41,7 @@ The order matters. For example, Contrast (step 4) acts on the result of Shadows 
 
 When a photo opens, the decoder is set to give **flat, linear data with highlight headroom**: Apple's contrast boost, shadow bias, local tone map and gamut mapping are turned off, and extended dynamic range is on. This keeps detail that the default rendering would crush or clip.
 
-Exposure and white balance are applied inside the decoder, on the sensor data.
+White balance is applied inside the decoder. Exposure is a gain on the linear result.
 
 ### 2. Local tone (Highlights and Shadows)
 
@@ -78,7 +78,7 @@ A mask shows how far a full slider move *would* change each pixel, so it works w
 
 | Kept in GPU memory | Redone when this changes |
 |---|---|
-| Decoded RAW, at preview size and at full resolution | photo, Exposure, Temperature, Tint, render size |
+| Decoded RAW, at preview size and at full resolution | photo, Temperature, Tint, render size |
 | Highlights and Shadows result (latest only) | anything above, Highlights, Shadows, mask checkboxes |
 
 So dragging Contrast, Saturation or a curve reuses both, and dragging Highlights or Shadows reuses the decode. Steps 3 to 8 are rebuilt for every frame. Zoomed in, the preview and full-resolution renders replace each other's Highlights and Shadows result, so that step runs again.
@@ -163,9 +163,13 @@ The final change per pixel is limited to ±4 stops.
 
 Renders run one at a time, and the **latest wins**: changes made during a render are merged into the next one.
 
-The preview is rendered at about window size. When zoomed in, a full-resolution render follows after a pause of about 0.3 s.
+While a slider moves, frames are drafts with a 1280 px long edge. The preview-sized frame (about window size) follows after a pause of 0.15 s, and when zoomed in, a full-resolution one 0.4 s after that.
 
-With a mask ticked, the filter runs once more per mask. With both ticked and both sliders moved, it runs three times.
+Exposure is applied as a gain on the cached linear image, so it doesn't decode the RAW again. Masks are reused while a slider keeps its direction.
+
+To see timings, filter Xcode's console for the `render` category: each frame logs its size and the time spent decoding, in the tone filter and in total.
+
+A mask needs one extra filter run when it is first shown, and again after Exposure, white balance or the render size changes.
 
 ## Known limits
 

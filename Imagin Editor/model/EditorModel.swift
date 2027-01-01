@@ -50,6 +50,9 @@ final class EditorModel {
     @ObservationIgnored private var isAsShotFromXMP = false
     @ObservationIgnored private var isRendering = false
     @ObservationIgnored private var needsRender = false
+    /// The pending change is a slider move, so a quick draft comes first.
+    @ObservationIgnored private var wantsDraft = false
+    private static let draftLongEdge: CGFloat = 1280
     @ObservationIgnored private var renderLongEdge: CGFloat = 2048
     @ObservationIgnored private var displayedLongEdge: CGFloat = 0
 
@@ -186,7 +189,7 @@ final class EditorModel {
         guard new != settings else { return }
         settings = new
         working.develop = new
-        scheduleRender()
+        scheduleRender(draft: true)
     }
 
     // MARK: - Presets
@@ -282,35 +285,44 @@ final class EditorModel {
     }
 
     /// Latest wins: while a frame renders, further changes collapse into one more frame.
-    /// Zoomed in, a full-resolution frame follows once the edits pause.
-    private func scheduleRender() {
+    /// While a slider moves, frames are small drafts. The preview-sized frame follows when it pauses,
+    /// and, zoomed in, a full-resolution one after that.
+    private func scheduleRender(draft: Bool = false) {
         guard isRawLoaded else { return }
         needsRender = true
+        wantsDraft = draft
         guard !isRendering else { return }
         isRendering = true
         Task {
             while needsRender {
                 needsRender = false
                 let generation = generation
-                let rendered = await engine.render(recipe, longEdge: renderLongEdge,
-                                                   masks: showsOriginal ? [] : masks)
-                guard generation == self.generation else { continue }
-                if let rendered { show(rendered) }
-                isLoading = false
-
-                guard needsFullResolution else { continue }
-                // Wait for a pause, but react at once if a slider moves again.
-                for _ in 0..<6 where !needsRender {
-                    try? await Task.sleep(for: .milliseconds(50))
+                if wantsDraft, renderLongEdge > Self.draftLongEdge {
+                    await renderFrame(longEdge: Self.draftLongEdge, generation: generation)
+                    guard await isPaused(milliseconds: 150) else { continue }
                 }
-                guard !needsRender, generation == self.generation else { continue }
-                let full = await engine.render(recipe, longEdge: .greatestFiniteMagnitude,
-                                               masks: showsOriginal ? [] : masks)
-                guard !needsRender, generation == self.generation, let full else { continue }
-                show(full)
+                await renderFrame(longEdge: renderLongEdge, generation: generation)
+                guard needsFullResolution, await isPaused(milliseconds: 400) else { continue }
+                await renderFrame(longEdge: .greatestFiniteMagnitude, generation: generation)
             }
             isRendering = false
         }
+    }
+
+    private func renderFrame(longEdge: CGFloat, generation: Int) async {
+        guard generation == self.generation else { return }
+        let rendered = await engine.render(recipe, longEdge: longEdge, masks: showsOriginal ? [] : masks)
+        guard generation == self.generation else { return }
+        if let rendered { show(rendered) }
+        isLoading = false
+    }
+
+    /// Waits, returning false as soon as another change comes in.
+    private func isPaused(milliseconds: Int) async -> Bool {
+        for _ in 0..<milliseconds / 10 where !needsRender {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return !needsRender
     }
 
     private func show(_ rendered: RenderedImage) {

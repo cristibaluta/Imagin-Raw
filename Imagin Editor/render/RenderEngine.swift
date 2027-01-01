@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 import Metal
+import os
 import SwiftXMP
 
 struct RawInfo: Sendable {
@@ -41,23 +42,25 @@ enum RenderError: LocalizedError {
 actor RenderEngine {
     /// Everything the decoder's output depends on, besides the photo.
     private struct DecodeKey: Equatable {
-        let scale, exposure, temperature, tint: Float
+        let scale, temperature, tint: Float
     }
 
     private struct ToneKey: Equatable {
         let decode: DecodeKey
-        let shadows, highlights: Double
+        let exposure, shadows, highlights: Double
         let masks: Int
     }
 
-    /// Decoded pixels, one entry for the preview size and one for full resolution.
-    private var decoded: [Bool: (key: DecodeKey, texture: MTLTexture, image: CIImage)] = [:]
+    /// Decoded pixels, one entry per render size: draft, preview and full resolution.
+    private var decoded: [Float: (key: DecodeKey, texture: MTLTexture, image: CIImage)] = [:]
+    private let log = Logger(subsystem: "ImaginEditor", category: "render")
     /// Only the latest: its images live in textures the filter reuses.
     private var toned: (key: ToneKey, output: LocalToneFilter.Output)?
     private let localTone: LocalToneFilter?
     private let context: CIContext
     private var raw: CIRAWFilter?
     private var baseCurve: BaseCurve?
+    private var fullSize = CGSize.zero
     private var asShot: (temperature: Float, tint: Float) = (5000, 0)
     private var cube: (key: String, data: Data, space: CGColorSpace)?
     private let outputSpace = CGColorSpace(name: CGColorSpace.displayP3)!
@@ -80,6 +83,9 @@ actor RenderEngine {
         raw = filter
         asShot = (filter.neutralTemperature, filter.neutralTint)
         baseCurve = decodeFlat(filter)
+        // Asked of the decoder once, without computing pixels, so every render size reports the same.
+        filter.scaleFactor = 1
+        fullSize = filter.outputImage?.extent.size ?? filter.nativeSize
         return RawInfo(nativeSize: filter.nativeSize,
                        temperature: Double(filter.neutralTemperature),
                        tint: Double(filter.neutralTint))
@@ -107,22 +113,35 @@ actor RenderEngine {
         // Camera Raw's Kelvin and tint scales differ from Core Image's; used as-is for now.
         let whiteBalance = recipe.customWhiteBalance
         let key = DecodeKey(scale: scale,
-                            exposure: Float(adjustments.exposure),
                             temperature: whiteBalance.map { Float($0.temperature) } ?? asShot.temperature,
                             tint: whiteBalance.map { Float($0.tint) } ?? asShot.tint)
 
+        let clock = ContinuousClock()
+        let start = clock.now
         guard var image = decode(raw, key) else { return nil }
         let extent = image.extent
+        let decodeTime = clock.now - start
+
+        // The decode is linear, so exposure is a plain gain on it and needs no new decode.
+        if adjustments.exposure != 0 {
+            let filter = CIFilter.exposureAdjust()
+            filter.inputImage = image
+            filter.ev = Float(adjustments.exposure)
+            image = filter.outputImage ?? image
+        }
 
         var shadowsMask: CIImage?
         var highlightsMask: CIImage?
         if adjustments.shadows != 0 || adjustments.highlights != 0 || !masks.isEmpty,
-           let output = localToned(image, ToneKey(decode: key, shadows: adjustments.shadows,
+           let output = localToned(image, ToneKey(decode: key, exposure: adjustments.exposure,
+                                                  shadows: adjustments.shadows,
                                                   highlights: adjustments.highlights, masks: masks.rawValue)) {
             image = output.image
             shadowsMask = output.shadowsMask
             highlightsMask = output.highlightsMask
         }
+
+        let toneTime = clock.now - start - decodeTime
 
         image = baseCurve?.apply(to: image) ?? image
 
@@ -179,27 +198,27 @@ actor RenderEngine {
                                                   deferred: false) else {
             return nil
         }
-        let factor = CGFloat(scale)
-        return RenderedImage(cgImage: cgImage,
-                             fullSize: CGSize(width: (extent.width / factor).rounded(),
-                                              height: (extent.height / factor).rounded()))
+        let total = clock.now - start
+        log.debug("\(Int(extent.width))×\(Int(extent.height)): decode \(decodeTime), tone \(toneTime), total \(total)")
+        return RenderedImage(cgImage: cgImage, fullSize: fullSize)
     }
 
     /// The decoder's output for `key`, from GPU memory when nothing it depends on has changed.
     private func decode(_ raw: CIRAWFilter, _ key: DecodeKey) -> CIImage? {
-        let isFull = key.scale >= 1
-        if let entry = decoded[isFull], entry.key == key { return entry.image }
+        let size = key.scale
+        if let entry = decoded[size], entry.key == key { return entry.image }
 
         raw.scaleFactor = key.scale
-        raw.exposure = key.exposure
         raw.neutralTemperature = key.temperature
         raw.neutralTint = key.tint
         guard let output = raw.outputImage else { return nil }
 
         let extent = output.extent
         let width = Int(extent.width), height = Int(extent.height)
-        var texture = decoded[isFull]?.texture
-        decoded[isFull] = nil
+        var texture = decoded[size]?.texture
+        decoded[size] = nil
+        // A resized window leaves old preview sizes behind.
+        if decoded.count >= 3 { decoded = decoded.filter { $0.key >= 1 } }
         if texture?.width != width || texture?.height != height {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
@@ -219,7 +238,7 @@ actor RenderEngine {
                   .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY)) else {
             return output
         }
-        decoded[isFull] = (key, texture, image)
+        decoded[size] = (key, texture, image)
         return image
     }
 
@@ -228,7 +247,8 @@ actor RenderEngine {
         // The filter is about to overwrite the textures behind the previous result.
         toned = nil
         let masks = ToneMasks(rawValue: key.masks)
-        guard let output = localTone?.apply(to: image, shadows: key.shadows, highlights: key.highlights,
+        let source = "\(key.decode) \(key.exposure)"
+        guard let output = localTone?.apply(to: image, source: source, shadows: key.shadows, highlights: key.highlights,
                                             showsShadowsMask: masks.contains(.shadows),
                                             showsHighlightsMask: masks.contains(.highlights),
                                             context: context) else { return nil }
