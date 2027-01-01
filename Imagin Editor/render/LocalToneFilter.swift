@@ -77,12 +77,12 @@ final class LocalToneFilter {
         if showsShadowsMask {
             let probe = Params(shadows: shadows < 0 ? -1 : 1)
             guard filter(batch, t, probe) else { return nil }
-            run(encoder, "llMask", [t.guide[0], t.toned[0], t.shadowsMask], probe)
+            run(encoder, "llMask", [t.guide[0], t.toned[0], t.shadowsMask])
         }
         if showsHighlightsMask {
             let probe = Params(highlights: highlights > 0 ? 1 : -1)
             guard filter(batch, t, probe) else { return nil }
-            run(encoder, "llMask", [t.guide[0], t.toned[0], t.highlightsMask], probe)
+            run(encoder, "llMask", [t.guide[0], t.toned[0], t.highlightsMask])
         }
 
         let isEdited = shadows != 0 || highlights != 0

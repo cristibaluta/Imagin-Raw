@@ -35,13 +35,13 @@ static float llRamp(float low, float high, float x) {
 }
 
 /// What the sliders do to a large flat area `ev` stops from middle grey. The identity at 0.
-/// Shadows never touches values above middle grey, Highlights never below one and a half stops under it.
+/// Shadows never touches values above middle grey, Highlights never below a quarter stop under it.
 /// Negative Highlights has no ceiling: the brighter an area, the further it comes down.
 /// Monotone for every slider combination.
 static float llTone(float ev, float shadows, float highlights) {
     float shadowStops = shadows > 0.0f ? 2.2f : 1.5f;
     // -100 keeps a tenth of the contrast above the knee. More would flatten highlights to grey.
-    float highlightShift = highlights < 0.0f ? 0.9f * llRamp(-1.5f, 0.0f, ev)
+    float highlightShift = highlights < 0.0f ? 0.9f * llRamp(-0.25f, 0.75f, ev)
                                              : llStep(-0.5f, 3.0f, ev);
     return ev
         + shadows * shadowStops * (1.0f - llStep(-5.0f, 0.0f, ev))
@@ -156,18 +156,12 @@ kernel void llApply(texture2d<float, access::read> source [[texture(0)]],
     out.write(float4(c.x * gain, c.y * gain, c.z * gain, c.w), p);
 }
 
-/// How strongly each pixel moved, relative to the largest move the curve makes. `params` hold
-/// the probe settings of one slider.
+/// Which pixels a full move of one slider changes noticeably: nothing under 0.15 stops, solid
+/// from 0.8 stops on.
 kernel void llMask(texture2d<float, access::read> luma [[texture(0)]],
                    texture2d<float, access::read> toned [[texture(1)]],
                    texture2d<float, access::write> mask [[texture(2)]],
-                   constant LocalToneParams &params [[buffer(0)]],
                    uint2 p [[thread_position_in_grid]]) {
-    float peak = 1e-4f;
-    for (int k = 0; k <= 32; k++) {
-        float v = llMinEV + (llMaxEV - llMinEV) * float(k) / 32.0f;
-        peak = max(peak, abs(llTone(v, params.shadows, params.highlights) - v));
-    }
-    float weight = clamp(abs(toned.read(p).x - luma.read(p).x) / peak, 0.0f, 1.0f);
+    float weight = llStep(0.15f, 0.8f, abs(toned.read(p).x - luma.read(p).x));
     mask.write(float4(weight, weight, weight, 1.0f), p);
 }

@@ -142,7 +142,7 @@ A **Gaussian pyramid** is the image at half size, quarter size and so on. A **La
 | `llResidual` | applies the tone curve to the smallest level |
 | `llCollapse` | rebuilds the image from small to large |
 | `llApply` | applies the brightness change to the color image |
-| `llMask` | turns the brightness change into a mask |
+| `llMask` | turns the brightness change into a mask: none under 0.15 stops, solid from 0.8 |
 
 `llRemap` and `llAccumulate` repeat for **19 brightness samples**, from -9 to +4.5 stops in steps of 0.75. This is the fast approximation by Aubry et al.
 
@@ -151,7 +151,7 @@ A **Gaussian pyramid** is the image at half size, quarter size and so on. A **La
 | Slider | At -100 | At +100 | Range |
 |---|---|---|---|
 | Shadows | 1.5 stops darker | 2.2 stops brighter | full below -5 stops, fading to nothing at middle grey |
-| Highlights | 0.9 stops down per stop of brightness | 1 stop brighter | negative: starts 1.5 stops under middle grey; positive: from -0.5 to +3 stops |
+| Highlights | 0.9 stops down per stop of brightness | 1 stop brighter | negative: starts a quarter stop under middle grey; positive: from -0.5 to +3 stops |
 
 The final change per pixel is limited to ±4 stops.
 
